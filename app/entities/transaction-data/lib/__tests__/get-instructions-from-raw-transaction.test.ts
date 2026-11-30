@@ -14,7 +14,14 @@ import {
     setTransactionMessageFeePayer,
     setTransactionMessageLifetimeUsingBlockhash,
 } from '@solana/kit';
-import { AddressLookupTableAccount, PublicKey, SystemProgram, TransactionInstruction } from '@solana/web3.js';
+import {
+    AddressLookupTableAccount,
+    PublicKey,
+    SystemProgram,
+    TransactionInstruction,
+    TransactionMessage,
+    VersionedMessage,
+} from '@solana/web3.js';
 import { assert, describe, expect, it } from 'vitest';
 
 import { createWeb3TransactionMessage, FEE_PAYER, RECIPIENT } from '../../__fixtures__/wire-transactions';
@@ -48,7 +55,6 @@ function v0Raw(): RawTransaction {
         serializedSize: 0,
         slot: 0,
         transaction,
-        version: 0,
     };
 }
 
@@ -66,13 +72,15 @@ function v1Raw(instruction: Instruction): RawTransaction {
     const messageBytes = new Uint8Array(
         getCompiledTransactionMessageEncoder().encode(compileTransactionMessage(message)),
     );
+    const web3Message = VersionedMessage.deserialize(messageBytes);
 
     return {
+        message: web3Message,
         messageBytes,
         parsedTransaction: fromMessageBytes(messageBytes),
         serializedSize: 0,
         slot: 0,
-        version: 1,
+        transaction: TransactionMessage.decompile(web3Message),
     };
 }
 
@@ -97,7 +105,6 @@ function legacyRaw(instructions: CompiledInner[]): RawTransaction {
         serializedSize: 0,
         slot: 0,
         transaction,
-        version: 'legacy',
     };
     return withInner(raw, instructions);
 }
@@ -119,7 +126,6 @@ function v0RawWithLookup(instructions: CompiledInner[], loadedAddresses?: Loaded
         serializedSize: 0,
         slot: 0,
         transaction,
-        version: 0,
     };
     return withInner(raw, instructions, loadedAddresses);
 }
@@ -146,10 +152,14 @@ function v0RawWithWritableAndReadonlyLookups(loadedAddresses: LoadedAddresses) {
         serializedSize: 0,
         slot: 0,
         transaction,
-        version: 0,
     };
     const inner = { accounts: [0, staticCount, staticCount + 1], data: DATA_BASE58, programIdIndex: 1 };
     return withInner(raw, [inner], loadedAddresses);
+}
+
+function firstInstruction(raw: RawTransaction) {
+    const [instruction] = getInstructionsFromRawTransaction(raw);
+    return instruction && { ...instruction, data: Array.from(instruction.data) };
 }
 
 function firstInner(raw: RawTransaction) {
@@ -166,20 +176,18 @@ describe('getInstructionsFromRawTransaction', () => {
         expect(instruction.accounts.map(account => account.address)).toEqual([FEE_PAYER, RECIPIENT]);
     });
 
-    it('should decompile the message bytes when the message is v1', () => {
+    it('should convert the decompiled instructions when the message is v1', () => {
         const accounts = [{ address: RECIPIENT, role: AccountRole.WRITABLE }];
 
-        const [instruction] = getInstructionsFromRawTransaction(
-            v1Raw({ accounts, data: DATA, programAddress: PROGRAM }),
-        );
+        const instruction = firstInstruction(v1Raw({ accounts, data: DATA, programAddress: PROGRAM }));
 
-        expect(instruction).toEqual({ accounts, data: DATA, programAddress: PROGRAM });
+        expect(instruction).toEqual({ accounts, data: Array.from(DATA), programAddress: PROGRAM });
     });
 
     it('should return empty accounts and data when a v1 instruction has none', () => {
-        const [instruction] = getInstructionsFromRawTransaction(v1Raw({ programAddress: PROGRAM }));
+        const instruction = firstInstruction(v1Raw({ programAddress: PROGRAM }));
 
-        expect(instruction).toEqual({ accounts: [], data: new Uint8Array(), programAddress: PROGRAM });
+        expect(instruction).toEqual({ accounts: [], data: [], programAddress: PROGRAM });
     });
 });
 

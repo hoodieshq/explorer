@@ -75,7 +75,7 @@ describe('TxInstructionSurface', () => {
     it('should hold no instructions for a fetched transaction that cannot be decompiled', () => {
         const logError = vi.spyOn(Logger, 'error').mockImplementation(() => {});
         rawDetails = {
-            data: { raw: { messageBytes: new Uint8Array([0x81]), parsedTransaction: { signatures: [] }, version: 1 } },
+            data: { raw: { messageBytes: new Uint8Array([0x81]), parsedTransaction: { signatures: [] } } },
             status: FetchStatus.Fetched,
         };
 
@@ -85,6 +85,16 @@ describe('TxInstructionSurface', () => {
             status: 'fetched',
         });
         logError.mockRestore();
+    });
+
+    it('should hold no instructions when the RPC returned no transaction', () => {
+        rawDetails = { data: { raw: null }, status: FetchStatus.Fetched };
+
+        expect(readRawInstructions()).toEqual({
+            innerInstructions: undefined,
+            instructions: undefined,
+            status: 'fetched',
+        });
     });
 
     it('should throw outside an instruction surface', () => {
