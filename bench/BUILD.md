@@ -2,7 +2,7 @@
 
 | Type | Route | Size | First Load JS |
 |------|-------|------|---------------|
-| Static | `/` | 120 kB | 430 kB |
+| Static | `/` | 120 kB | 440 kB |
 | Static | `/_not-found` | 0 B | 320 kB |
 | Dynamic | `/address/[address]` | 480 kB | 790 kB |
 | Dynamic | `/address/[address]/account-data` | 490 kB | 800 kB |
@@ -14,16 +14,16 @@
 | Dynamic | `/address/[address]/concurrent-merkle-tree` | 440 kB | 760 kB |
 | Dynamic | `/address/[address]/domains` | 440 kB | 760 kB |
 | Dynamic | `/address/[address]/entries` | 440 kB | 760 kB |
-| Dynamic | `/address/[address]/feature-gate` | 440 kB | 750 kB |
+| Dynamic | `/address/[address]/feature-gate` | 440 kB | 760 kB |
 | Dynamic | `/address/[address]/idl` | 570 kB | 890 kB |
 | Dynamic | `/address/[address]/metadata` | 440 kB | 760 kB |
-| Dynamic | `/address/[address]/nftoken-collection-nfts` | 440 kB | 750 kB |
+| Dynamic | `/address/[address]/nftoken-collection-nfts` | 440 kB | 760 kB |
 | Dynamic | `/address/[address]/program-multisig` | 440 kB | 760 kB |
 | Dynamic | `/address/[address]/rewards` | 440 kB | 760 kB |
 | Dynamic | `/address/[address]/security` | 450 kB | 760 kB |
 | Dynamic | `/address/[address]/slot-hashes` | 440 kB | 760 kB |
 | Dynamic | `/address/[address]/stake-history` | 440 kB | 760 kB |
-| Dynamic | `/address/[address]/subscriptions` | 440 kB | 750 kB |
+| Dynamic | `/address/[address]/subscriptions` | 440 kB | 760 kB |
 | Dynamic | `/address/[address]/token-extensions` | 450 kB | 760 kB |
 | Dynamic | `/address/[address]/tokens` | 460 kB | 770 kB |
 | Dynamic | `/address/[address]/transfers` | 450 kB | 770 kB |
@@ -56,7 +56,7 @@
 | Dynamic | `/block/[slot]/programs` | 240 kB | 560 kB |
 | Dynamic | `/block/[slot]/rewards` | 250 kB | 560 kB |
 | Dynamic | `/epoch/[epoch]` | 20 kB | 330 kB |
-| Static | `/feature-gates` | 40 kB | 360 kB |
+| Static | `/feature-gates` | 50 kB | 360 kB |
 | Dynamic | `/mcp` | — | — |
 | Static | `/mcp/start` | 30 kB | 340 kB |
 | Dynamic | `/og/account/[address]` | — | — |
@@ -66,6 +66,6 @@
 | Static | `/opengraph-image.png` | — | — |
 | Dynamic | `/robots.txt` | — | — |
 | Static | `/tos` | 10 kB | 330 kB |
-| Dynamic | `/tx/[signature]` | 570 kB | 880 kB |
+| Dynamic | `/tx/[signature]` | 560 kB | 880 kB |
 | Dynamic | `/tx/[signature]/inspect` | 530 kB | 840 kB |
 | Static | `/tx/inspector` | 530 kB | 840 kB |
