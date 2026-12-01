@@ -70,6 +70,17 @@ export const WithMemo: Story = {
     },
 };
 
+// Several memos: each is a numbered row of its own, with its own copy button.
+export const WithMemos: Story = {
+    args: { memos: ['cos_1Uhup0GXuhmBMoZUVNKCZQKl', '29510b60-c198-4a29-9a8c-0efedd49ee49'] },
+    play: async () => {
+        const drawer = within(document.body);
+        await expect(await drawer.findByText('Memo 1')).toBeVisible();
+        await expect(drawer.getByText('Memo 2')).toBeVisible();
+        await expect(drawer.getAllByRole('button', { name: 'Copy memo' })).toHaveLength(2);
+    },
+};
+
 // A failed transaction shows the warning badge.
 export const Failed: Story = {
     args: {

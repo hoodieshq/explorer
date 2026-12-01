@@ -404,8 +404,10 @@ function MemoValue({ memos }: { memos: string[] }) {
     return (
         <StackedList mono={false}>
             {memos.map((memo, index) => (
-                // Index key: two memos in one transaction can carry the same text.
-                <li key={index} className="whitespace-pre-wrap break-words">
+                // Index key: two memos in one transaction can carry the same text. No `break-words` here: it
+                // would replace the row's inherited `overflow-wrap: anywhere`, and a long memo with no spaces
+                // would then widen the list past the card on phones instead of wrapping.
+                <li key={index} className="whitespace-pre-wrap">
                     {memo}
                 </li>
             ))}

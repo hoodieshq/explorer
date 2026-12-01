@@ -28,6 +28,7 @@ import { DataListRow } from '@/app/shared/ui/DataListCard';
 import { ROW_PADDING } from '@/app/shared/ui/spacing';
 
 import { isGtfaDisabled } from '../lib/gtfa-disabled-addresses';
+import { memoLabel } from '../lib/memo-label';
 import { useMemoPlacement } from '../model/memo-placement';
 import { useAccountHistory, useHistoryFiltersSupported, useResetAccountHistory } from '../model/use-account-history';
 import { useFetchAccountHistory } from '../model/use-fetch-account-history';
@@ -215,12 +216,13 @@ function TransactionRow({
                             )}
                         </MobileField>
                     ) : null}
-                    {/* On phones the memo is its own row under the time in both designs. */}
-                    {memos.length > 0 && (
-                        <MobileField label="Memo">
-                            <MemoLines memos={memos} clamp />
+                    {/* On phones each memo is its own row under the time in both designs. Index key: two
+                        memos in one transaction can carry the same text. */}
+                    {memos.map((memo, index) => (
+                        <MobileField key={index} label={memoLabel(index, memos.length)}>
+                            <MemoLines memos={[memo]} clamp />
                         </MobileField>
-                    )}
+                    ))}
                     <MobileField label="Block">
                         {/* Plain text on mobile — the drawer carries the block link. */}
                         <Slot slot={slot} />
