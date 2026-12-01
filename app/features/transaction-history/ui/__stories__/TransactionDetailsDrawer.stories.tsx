@@ -22,9 +22,11 @@ const withCluster: Decorator = Story => (
 const meta = {
     args: {
         blockTime: BLOCK_TIME,
+        memos: [],
         onOpenChange: fn(),
         open: true,
         rowTransaction: {
+            memos: [],
             messageBytes: MESSAGE_BYTES,
             status: 'loaded',
             summaries: [
@@ -58,10 +60,32 @@ export const Default: Story = {
     },
 };
 
+// A payout tagged with its reference ID: the Memo row sits under the time, with its own copy button.
+export const WithMemo: Story = {
+    args: { memos: ['PAYOUT-EX-abac8c1d-0b5e-4c7a-9b2e-11f3d2c4a5b6'] },
+    play: async () => {
+        const drawer = within(document.body);
+        await expect(await drawer.findByText('PAYOUT-EX-abac8c1d-0b5e-4c7a-9b2e-11f3d2c4a5b6')).toBeVisible();
+        await expect(drawer.getByRole('button', { name: 'Copy memo' })).toBeVisible();
+    },
+};
+
+// Several memos: each is a numbered row of its own, with its own copy button.
+export const WithMemos: Story = {
+    args: { memos: ['cos_1Uhup0GXuhmBMoZUVNKCZQKl', '29510b60-c198-4a29-9a8c-0efedd49ee49'] },
+    play: async () => {
+        const drawer = within(document.body);
+        await expect(await drawer.findByText('Memo 1')).toBeVisible();
+        await expect(drawer.getByText('Memo 2')).toBeVisible();
+        await expect(drawer.getAllByRole('button', { name: 'Copy memo' })).toHaveLength(2);
+    },
+};
+
 // A failed transaction shows the warning badge.
 export const Failed: Story = {
     args: {
         rowTransaction: {
+            memos: [],
             messageBytes: MESSAGE_BYTES,
             status: 'loaded',
             summaries: [{ name: 'Transfer', programName: 'System' }],
@@ -76,9 +100,12 @@ export const Loading: Story = {
     args: { rowTransaction: { status: 'loading' } },
 };
 
-// No block time and no instructions to list, so the Time row is hidden and Programs shows "---".
+// No block time and no instructions to list, so the Time row is hidden and Programs shows a dim em dash.
 export const Unavailable: Story = {
-    args: { blockTime: null, rowTransaction: { messageBytes: MESSAGE_BYTES, status: 'loaded', summaries: [] } },
+    args: {
+        blockTime: null,
+        rowTransaction: { memos: [], messageBytes: MESSAGE_BYTES, status: 'loaded', summaries: [] },
+    },
 };
 
 // The row fetch failed, so Programs and Size each offer a retry.

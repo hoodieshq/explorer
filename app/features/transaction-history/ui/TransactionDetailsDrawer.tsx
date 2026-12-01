@@ -14,9 +14,11 @@ import { Drawer } from '@/app/shared/ui/drawer';
 import { displayTimestampUtc } from '@/app/utils/date';
 import { useClusterPath } from '@/app/utils/url';
 
+import { memoLabel } from '../lib/memo-label';
 import type { RowTransactionState } from '../model/use-row-transaction';
 import { CompactKeyValue } from './CompactKeyValue';
 import { ProgramsBlock } from './InstructionList';
+import { MemoLines } from './MemoLines';
 import { SizeRetryButton } from './RawDataSizeField';
 
 export function TransactionDetailsDrawer({
@@ -25,6 +27,7 @@ export function TransactionDetailsDrawer({
     signature,
     slot,
     blockTime,
+    memos,
     statusLabel,
     statusVariant,
     rowTransaction,
@@ -34,6 +37,7 @@ export function TransactionDetailsDrawer({
     signature: string;
     slot: number;
     blockTime: number | null | undefined;
+    memos: string[];
     statusLabel: string;
     statusVariant: 'success' | 'warning';
     rowTransaction: RowTransactionState;
@@ -89,6 +93,16 @@ export function TransactionDetailsDrawer({
                         </div>
                     </CompactKeyValue>
                 )}
+                {memos.map((memo, index) => (
+                    // Index key: two memos in one transaction can carry the same text.
+                    <CompactKeyValue
+                        key={index}
+                        label={memoLabel(index, memos.length)}
+                        trailing={<CopyButton value={memo} noun="memo" className="relative top-[1px] my-[-4px]" />}
+                    >
+                        <MemoLines memos={[memo]} />
+                    </CompactKeyValue>
+                ))}
                 <CompactKeyValue
                     label="Block"
                     trailing={

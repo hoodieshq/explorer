@@ -1,6 +1,7 @@
 import {
     fetchRawTransaction,
     getCompiledInstructionSummaries,
+    getCompiledMessageMemos,
     type InstructionSummary,
 } from '@entities/transaction-data';
 import { useCluster } from '@providers/cluster';
@@ -26,7 +27,13 @@ const RETRY_COUNT = 3;
 export type RowTransactionState =
     | { status: 'loading' }
     | { status: 'failed'; retry: () => void }
-    | { status: 'loaded'; messageBytes: ReadonlyUint8Array; summaries: readonly InstructionSummary[] };
+    | {
+          status: 'loaded';
+          messageBytes: ReadonlyUint8Array;
+          summaries: readonly InstructionSummary[];
+          // Read from the message, for rows whose RPC `memo` field came back empty (see `getCompiledMessageMemos`).
+          memos: string[];
+      };
 
 /**
  * The message bytes and per-instruction summaries for one history row, from a single base64
@@ -52,7 +59,11 @@ export function useRowTransaction(signature: string, enabled = true): RowTransac
             // not "no instructions". Under useSWRImmutable a returned value is a permanent success, so the
             // fetcher throws and SWR retries.
             if (!raw) throw new Error(`history-row-transaction: transaction not found for ${signature}`);
-            return { messageBytes: raw.messageBytes, summaries: getCompiledInstructionSummaries(raw.messageBytes) };
+            return {
+                memos: getCompiledMessageMemos(raw.messageBytes),
+                messageBytes: raw.messageBytes,
+                summaries: getCompiledInstructionSummaries(raw.messageBytes),
+            };
         },
         {
             // SWR sets `isValidating` false and keeps `error` between attempts, so only the retry handler

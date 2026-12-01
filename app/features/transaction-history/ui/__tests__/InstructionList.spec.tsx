@@ -64,10 +64,10 @@ describe('ProgramsBlock', () => {
 
     it('should list the instructions of a loaded row', () => {
         const summaries = [{ name: 'Swap', programName: 'Raydium CLMM' }];
-        render(<ProgramsBlock state={{ messageBytes: new Uint8Array(0), status: 'loaded', summaries }} />);
+        render(<ProgramsBlock state={{ memos: [], messageBytes: new Uint8Array(0), status: 'loaded', summaries }} />);
 
         expect(screen.getByText('Swap')).toBeInTheDocument();
-        expect(screen.queryByText('---')).not.toBeInTheDocument();
+        expect(screen.queryByText('—')).not.toBeInTheDocument();
     });
 
     it('should show no retry while loading', () => {
@@ -77,8 +77,10 @@ describe('ProgramsBlock', () => {
     });
 
     it('should show a dash for a transaction with no instructions to list', () => {
-        render(<ProgramsBlock state={{ messageBytes: new Uint8Array(0), status: 'loaded', summaries: [] }} />);
+        render(
+            <ProgramsBlock state={{ memos: [], messageBytes: new Uint8Array(0), status: 'loaded', summaries: [] }} />,
+        );
 
-        expect(screen.getByText('---')).toBeInTheDocument();
+        expect(screen.getByText('—')).toBeInTheDocument();
     });
 });

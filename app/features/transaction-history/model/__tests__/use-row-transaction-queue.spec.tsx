@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@entities/transaction-data', () => ({
     fetchRawTransaction: mocks.fetchRawTransaction,
     getCompiledInstructionSummaries: mocks.getCompiledInstructionSummaries,
+    getCompiledMessageMemos: () => [],
 }));
 vi.mock('@providers/cluster', () => ({ useCluster: mocks.useCluster }));
 vi.mock('@/app/shared/lib/logger', () => ({ Logger: { warn: mocks.logWarning } }));

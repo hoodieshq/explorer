@@ -135,7 +135,7 @@ describe('useResolvedRowTransaction', () => {
 const MESSAGE_BYTES = new Uint8Array([1, 2, 3]);
 
 function loaded(summaries: InstructionSummary[]): RowTransactionState {
-    return { messageBytes: MESSAGE_BYTES, status: 'loaded', summaries };
+    return { memos: [], messageBytes: MESSAGE_BYTES, status: 'loaded', summaries };
 }
 
 function summariesOf(state: RowTransactionState): readonly InstructionSummary[] {

@@ -158,6 +158,29 @@ export const MOCK_LOOSE_BUDGET_TX = mockParsedTransactionDetails({
     transactionWithMeta: withComputeUnitLimit(200_000),
 });
 
+/** A transfer tagged with a payout reference, the way payout senders use the Memo program. */
+export const MOCK_MEMO = 'PAYOUT-EX-abac8c1d-0b5e-4c7a-9b2e-11f3d2c4a5b6';
+
+export const MOCK_MEMO_TX = mockParsedTransactionDetails({
+    transactionWithMeta: {
+        ...BASE_TX,
+        transaction: {
+            ...BASE_TX.transaction,
+            message: {
+                ...BASE_TX.transaction.message,
+                instructions: [
+                    ...BASE_TX.transaction.message.instructions,
+                    {
+                        parsed: MOCK_MEMO,
+                        program: 'spl-memo',
+                        programId: new PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'),
+                    },
+                ],
+            },
+        },
+    } as unknown as ParsedTransactionWithMeta,
+});
+
 export const MOCK_FAILED_TX = mockParsedTransactionDetails({
     transactionWithMeta: {
         ...BASE_TX,
