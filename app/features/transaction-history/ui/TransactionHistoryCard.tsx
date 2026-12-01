@@ -71,10 +71,19 @@ export function TransactionHistoryCard({ address }: { address: string }) {
         [fetchAccountHistory, historyAddress],
     );
 
+    // Memos a row read from its own transaction because the RPC left the signature's `memo` empty (some
+    // providers do for the original Memo program). Kept here, so the Memo column and header react to them.
+    const [messageMemos, setMessageMemos] = useState<ReadonlyMap<string, string[]>>(() => new Map());
+    const reportMessageMemos = useCallback(
+        (signature: string, memos: string[]) =>
+            setMessageMemos(previous => (previous.has(signature) ? previous : new Map(previous).set(signature, memos))),
+        [],
+    );
+
     const rows: TransactionHistoryRowView[] = history?.data?.fetched
         ? getTransactionRows(history.data.fetched).map(row => ({
               blockTime: row.blockTime,
-              memos: parseSignatureMemo(row.signatureInfo.memo),
+              memos: withFallback(parseSignatureMemo(row.signatureInfo.memo), messageMemos.get(row.signature)),
               signature: row.signature,
               slot: row.slot,
               status: row.err ? 'failed' : 'success',
@@ -121,7 +130,15 @@ export function TransactionHistoryCard({ address }: { address: string }) {
             headerActions={<HistoryFilterTrigger address={address} {...filters} />}
             headerSubRow={hasActiveFilters ? <HistoryFilterChips {...filters} /> : undefined}
             memoPlacement={memoPlacement}
-            renderRow={(row, columns) => <TransactionRow key={row.signature} row={row} columns={columns} isLg={isLg} />}
+            renderRow={(row, columns) => (
+                <TransactionRow
+                    key={row.signature}
+                    row={row}
+                    columns={columns}
+                    isLg={isLg}
+                    onMessageMemos={reportMessageMemos}
+                />
+            )}
         />
     );
 }
@@ -130,14 +147,20 @@ function TransactionRow({
     row,
     columns,
     isLg,
+    onMessageMemos,
 }: {
     row: TransactionHistoryRowView;
     columns: HistoryColumns;
     isLg: boolean;
+    onMessageMemos: (signature: string, memos: string[]) => void;
 }) {
     const { signature, slot, blockTime, status, memos } = row;
     const { isVisible, ref } = useVisibility<HTMLDivElement>(true);
     const rowTransaction = useResolvedRowTransaction(signature, isVisible);
+    const messageMemos = rowTransaction.status === 'loaded' ? rowTransaction.memos : undefined;
+    useEffect(() => {
+        if (memos.length === 0 && messageMemos && messageMemos.length > 0) onMessageMemos(signature, messageMemos);
+    }, [memos.length, messageMemos, onMessageMemos, signature]);
     const [drawerOpen, setDrawerOpen] = useState(false);
     // Mount the mobile drawer only once the row is first tapped, so the page does not mount a closed
     // drawer for every row up front.
@@ -289,6 +312,10 @@ function TimeWithMemo({ blockTime, memos }: { blockTime: number | null | undefin
             )}
         </div>
     );
+}
+
+function withFallback(memos: string[], fallback: string[] | undefined): string[] {
+    return memos.length > 0 ? memos : (fallback ?? []);
 }
 
 function MobileField({ label, children }: { label: string; children: React.ReactNode }) {

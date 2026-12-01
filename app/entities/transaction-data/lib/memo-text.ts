@@ -1,4 +1,5 @@
-import { getBase58Encoder } from '@solana/kit';
+import { getBlockTransactionInstructions } from '@entities/block-data/@x/transaction-data';
+import { getBase58Encoder, getCompiledTransactionMessageDecoder, type ReadonlyUint8Array } from '@solana/kit';
 import type { ParsedInstruction, ParsedTransaction, PartiallyDecodedInstruction } from '@solana/web3.js';
 import { SUPPORTED_MEMO_PROGRAM_ADDRESSES } from '@solana-program/memo';
 
@@ -8,6 +9,8 @@ const MEMO_PROGRAM_IDS: ReadonlySet<string> = new Set(SUPPORTED_MEMO_PROGRAM_ADD
 const UNPARSEABLE = '(unparseable)';
 
 const ENTRY_SEPARATOR = '; ';
+
+const COMPILED_MESSAGE_DECODER = getCompiledTransactionMessageDecoder();
 
 /**
  * The memos of a history row, read from the `memo` field of `getSignaturesForAddress`.
@@ -35,6 +38,24 @@ export function getTransactionMemos(transaction: ParsedTransaction): string[] {
 }
 
 /**
+ * The memos of a transaction's wire message, from its top-level Memo instructions: the same set
+ * {@link getTransactionMemos} reads, for callers that hold the message bytes instead of a parsed transaction.
+ *
+ * The history needs it because some RPC providers leave `getSignaturesForAddress`'s `memo` empty for the
+ * original Memo program (`Memo1UhkJ…`) while they fill it for the current one.
+ * @param messageBytes - A landed transaction's message, whose program ids are all static accounts
+ */
+export function getCompiledMessageMemos(messageBytes: ReadonlyUint8Array): string[] {
+    const message = COMPILED_MESSAGE_DECODER.decode(messageBytes);
+    return getBlockTransactionInstructions(message).flatMap(({ data, programAddressIndex }) => {
+        const programAddress = message.staticAccounts.at(programAddressIndex);
+        if (!programAddress || !MEMO_PROGRAM_IDS.has(programAddress)) return [];
+        const text = decodeUtf8(data);
+        return text === undefined ? [] : toDisplayText(text);
+    });
+}
+
+/**
  * Memo text with control characters and bidi overrides removed and the ends trimmed. Empty when
  * nothing printable is left.
  */
@@ -55,8 +76,12 @@ function readMemoText(instruction: ParsedInstruction | PartiallyDecodedInstructi
     if ('parsed' in instruction) {
         return typeof instruction.parsed === 'string' ? instruction.parsed : undefined;
     }
+    return decodeUtf8(getBase58Encoder().encode(instruction.data));
+}
+
+function decodeUtf8(data: ReadonlyUint8Array): string | undefined {
     try {
-        return new TextDecoder('utf-8', { fatal: true }).decode(getBase58Encoder().encode(instruction.data));
+        return new TextDecoder('utf-8', { fatal: true }).decode(data);
     } catch {
         return undefined;
     }

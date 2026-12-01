@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => {
 vi.mock('@entities/transaction-data', () => ({
     fetchRawTransaction: mocks.fetchRawTransaction,
     getCompiledInstructionSummaries: mocks.getCompiledInstructionSummaries,
+    getCompiledMessageMemos: () => [],
 }));
 vi.mock('@providers/cluster', () => ({ useCluster: mocks.useCluster }));
 vi.mock('@/app/shared/lib/logger', () => ({ Logger: { warn: mocks.logWarning } }));
@@ -52,7 +53,12 @@ describe('useRowTransaction', () => {
         const { result } = renderHook(() => useRowTransaction('sig'), { wrapper });
 
         await waitForHook(() =>
-            expect(result.current).toEqual({ messageBytes: MESSAGE_BYTES, status: 'loaded', summaries: SUMMARIES }),
+            expect(result.current).toEqual({
+                memos: [],
+                messageBytes: MESSAGE_BYTES,
+                status: 'loaded',
+                summaries: SUMMARIES,
+            }),
         );
         expect(mocks.getCompiledInstructionSummaries).toHaveBeenCalledWith(MESSAGE_BYTES);
         expect(mocks.fetchRawTransaction).toHaveBeenCalledOnce();

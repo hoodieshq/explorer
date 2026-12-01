@@ -26,6 +26,7 @@ const meta = {
         onOpenChange: fn(),
         open: true,
         rowTransaction: {
+            memos: [],
             messageBytes: MESSAGE_BYTES,
             status: 'loaded',
             summaries: [
@@ -73,6 +74,7 @@ export const WithMemo: Story = {
 export const Failed: Story = {
     args: {
         rowTransaction: {
+            memos: [],
             messageBytes: MESSAGE_BYTES,
             status: 'loaded',
             summaries: [{ name: 'Transfer', programName: 'System' }],
@@ -89,7 +91,10 @@ export const Loading: Story = {
 
 // No block time and no instructions to list, so the Time row is hidden and Programs shows a dim em dash.
 export const Unavailable: Story = {
-    args: { blockTime: null, rowTransaction: { messageBytes: MESSAGE_BYTES, status: 'loaded', summaries: [] } },
+    args: {
+        blockTime: null,
+        rowTransaction: { memos: [], messageBytes: MESSAGE_BYTES, status: 'loaded', summaries: [] },
+    },
 };
 
 // The row fetch failed, so Programs and Size each offer a retry.

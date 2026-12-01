@@ -6,7 +6,7 @@ import { RawDataSizeField } from '../RawDataSizeField';
 const messageBytes = new Uint8Array(Array.from({ length: 96 }, (_, i) => i));
 
 const meta: Meta<typeof RawDataSizeField> = {
-    args: { filename: 'transaction', state: { messageBytes, status: 'loaded', summaries: [] } },
+    args: { filename: 'transaction', state: { memos: [], messageBytes, status: 'loaded', summaries: [] } },
     component: RawDataSizeField,
     tags: ['autodocs', 'test'],
     title: 'Features/TransactionHistory/RawDataSizeField',

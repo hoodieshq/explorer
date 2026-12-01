@@ -6,7 +6,9 @@ import { RawDataSizeField } from '../RawDataSizeField';
 describe('RawDataSizeField', () => {
     it('should show the message size in bytes for a loaded row', () => {
         const messageBytes = new Uint8Array(1234);
-        render(<RawDataSizeField filename="sig" state={{ messageBytes, status: 'loaded', summaries: [] }} />);
+        render(
+            <RawDataSizeField filename="sig" state={{ memos: [], messageBytes, status: 'loaded', summaries: [] }} />,
+        );
 
         expect(screen.getByRole('button', { name: '1,234' })).toBeInTheDocument();
     });

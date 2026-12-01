@@ -1,8 +1,8 @@
 import { getBase58Decoder, getUtf8Encoder } from '@solana/kit';
-import { type ParsedTransaction, PublicKey } from '@solana/web3.js';
+import { type ParsedTransaction, PublicKey, TransactionInstruction, TransactionMessage } from '@solana/web3.js';
 import { MEMO_PROGRAM_ADDRESS } from '@solana-program/memo';
 
-import { getTransactionMemos, parseSignatureMemo, sanitizeMemo } from '../memo-text';
+import { getCompiledMessageMemos, getTransactionMemos, parseSignatureMemo, sanitizeMemo } from '../memo-text';
 
 const SYSTEM_PROGRAM = '11111111111111111111111111111111';
 const MEMO_V1 = 'Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo';
@@ -80,6 +80,29 @@ describe('getTransactionMemos', () => {
     });
 });
 
+describe('getCompiledMessageMemos', () => {
+    it('should read memos of both Memo programs from the wire message', () => {
+        const bytes = compiledMessage([
+            memoInstruction(MEMO_V1, '\u0015\u0000MyFarm withdrawal 691'),
+            memoInstruction(MEMO_PROGRAM_ADDRESS, 'PAYOUT-EX-1'),
+        ]);
+
+        expect(getCompiledMessageMemos(bytes)).toEqual(['MyFarm withdrawal 691', 'PAYOUT-EX-1']);
+    });
+
+    it('should return nothing for a message without a memo', () => {
+        const bytes = compiledMessage([
+            new TransactionInstruction({
+                data: Buffer.from([2, 0, 0, 0]),
+                keys: [],
+                programId: new PublicKey(SYSTEM_PROGRAM),
+            }),
+        ]);
+
+        expect(getCompiledMessageMemos(bytes)).toEqual([]);
+    });
+});
+
 describe('sanitizeMemo', () => {
     it('should keep line breaks and tabs inside the text', () => {
         expect(sanitizeMemo('line one\n\tline two')).toBe('line one\n\tline two');
@@ -115,4 +138,22 @@ function transfer() {
 
 function utf8(text: string): Uint8Array {
     return new Uint8Array(getUtf8Encoder().encode(text));
+}
+
+function memoInstruction(programId: string, text: string): TransactionInstruction {
+    return new TransactionInstruction({
+        data: Buffer.from(text, 'utf8'),
+        keys: [],
+        programId: new PublicKey(programId),
+    });
+}
+
+function compiledMessage(instructions: TransactionInstruction[]): Uint8Array {
+    return new TransactionMessage({
+        instructions,
+        payerKey: new PublicKey('9noXzpXnkyEcKF3AeXqUHTdR59V5uvrRBUZ9bwfQwxNq'),
+        recentBlockhash: '11111111111111111111111111111111',
+    })
+        .compileToLegacyMessage()
+        .serialize();
 }
