@@ -17,6 +17,7 @@ import { useClusterPath } from '@/app/utils/url';
 import type { RowTransactionState } from '../model/use-row-transaction';
 import { CompactKeyValue } from './CompactKeyValue';
 import { ProgramsBlock } from './InstructionList';
+import { MemoLines } from './MemoLines';
 import { SizeRetryButton } from './RawDataSizeField';
 
 export function TransactionDetailsDrawer({
@@ -25,6 +26,7 @@ export function TransactionDetailsDrawer({
     signature,
     slot,
     blockTime,
+    memos,
     statusLabel,
     statusVariant,
     rowTransaction,
@@ -34,6 +36,7 @@ export function TransactionDetailsDrawer({
     signature: string;
     slot: number;
     blockTime: number | null | undefined;
+    memos: string[];
     statusLabel: string;
     statusVariant: 'success' | 'warning';
     rowTransaction: RowTransactionState;
@@ -87,6 +90,16 @@ export function TransactionDetailsDrawer({
                             <span>{displayTimestampUtc(blockTime * 1000, true)}</span>
                             <RelativeTime date={blockTime * 1000} />
                         </div>
+                    </CompactKeyValue>
+                )}
+                {memos.length > 0 && (
+                    <CompactKeyValue
+                        label="Memo"
+                        trailing={
+                            <CopyButton value={memos.join('\n')} noun="memo" className="relative top-[1px] my-[-4px]" />
+                        }
+                    >
+                        <MemoLines memos={memos} />
                     </CompactKeyValue>
                 )}
                 <CompactKeyValue

@@ -12,7 +12,9 @@ import { LoadingCard } from '@components/common/LoadingCard';
 import { Signature } from '@components/common/Signature';
 import { Slot } from '@components/common/Slot';
 import { Badge } from '@components/shared/ui/badge';
+import { Timestamp } from '@components/shared/ui/timestamp';
 import { cn } from '@components/shared/utils';
+import { parseSignatureMemo } from '@entities/transaction-data';
 import { FetchStatus } from '@providers/cache';
 import { getOwn } from '@shared/lib/object';
 import { address as toAddress } from '@solana/kit';
@@ -26,17 +28,20 @@ import { DataListRow } from '@/app/shared/ui/DataListCard';
 import { ROW_PADDING } from '@/app/shared/ui/spacing';
 
 import { isGtfaDisabled } from '../lib/gtfa-disabled-addresses';
+import { useMemoPlacement } from '../model/memo-placement';
 import { useAccountHistory, useHistoryFiltersSupported, useResetAccountHistory } from '../model/use-account-history';
 import { useFetchAccountHistory } from '../model/use-fetch-account-history';
 import { useResolvedRowTransaction } from '../model/use-resolved-row-transaction';
 import {
     BaseTransactionHistoryCard,
+    type HistoryColumns,
     historyGridCols,
     STATUS_BADGE,
     type TransactionHistoryRowView,
 } from './BaseTransactionHistoryCard';
 import { CompactKeyValue } from './CompactKeyValue';
 import { ProgramsBlock } from './InstructionList';
+import { MemoLines } from './MemoLines';
 import { RawDataSizeField } from './RawDataSizeField';
 import { TransactionDetailsDrawer } from './TransactionDetailsDrawer';
 
@@ -53,6 +58,7 @@ export function TransactionHistoryCard({ address }: { address: string }) {
     const resetHistory = useResetAccountHistory();
     const filtersSupported = useHistoryFiltersSupported() && !isGtfaDisabled(address);
     const clearFilters = useClearHistoryFilters();
+    const memoPlacement = useMemoPlacement();
 
     // Signatures only. Each row fetches its own transaction once it is visible, one at a time, so the page
     // never sends a burst of calls that the RPC rate limits.
@@ -68,6 +74,7 @@ export function TransactionHistoryCard({ address }: { address: string }) {
     const rows: TransactionHistoryRowView[] = history?.data?.fetched
         ? getTransactionRows(history.data.fetched).map(row => ({
               blockTime: row.blockTime,
+              memos: parseSignatureMemo(row.signatureInfo.memo),
               signature: row.signature,
               slot: row.slot,
               status: row.err ? 'failed' : 'success',
@@ -113,23 +120,22 @@ export function TransactionHistoryCard({ address }: { address: string }) {
             onLoadMore={loadMore}
             headerActions={<HistoryFilterTrigger address={address} {...filters} />}
             headerSubRow={hasActiveFilters ? <HistoryFilterChips {...filters} /> : undefined}
-            renderRow={(row, hasTimestamps) => (
-                <TransactionRow key={row.signature} row={row} hasTimestamps={hasTimestamps} isLg={isLg} />
-            )}
+            memoPlacement={memoPlacement}
+            renderRow={(row, columns) => <TransactionRow key={row.signature} row={row} columns={columns} isLg={isLg} />}
         />
     );
 }
 
 function TransactionRow({
     row,
-    hasTimestamps,
+    columns,
     isLg,
 }: {
     row: TransactionHistoryRowView;
-    hasTimestamps: boolean;
+    columns: HistoryColumns;
     isLg: boolean;
 }) {
-    const { signature, slot, blockTime, status } = row;
+    const { signature, slot, blockTime, status, memos } = row;
     const { isVisible, ref } = useVisibility<HTMLDivElement>(true);
     const rowTransaction = useResolvedRowTransaction(signature, isVisible);
     const [drawerOpen, setDrawerOpen] = useState(false);
@@ -178,8 +184,20 @@ function TransactionRow({
                         </div>
                     </MobileField>
                     {blockTime ? (
-                        <MobileField label="Time">{displayTimestampUtc(blockTime * 1000, true)}</MobileField>
+                        <MobileField label="Time">
+                            {columns.memoUnderTime ? (
+                                <Timestamp unixTimestamp={blockTime} />
+                            ) : (
+                                displayTimestampUtc(blockTime * 1000, true)
+                            )}
+                        </MobileField>
                     ) : null}
+                    {/* On phones the memo is its own row under the time in both designs. */}
+                    {memos.length > 0 && (
+                        <MobileField label="Memo">
+                            <MemoLines memos={memos} clamp />
+                        </MobileField>
+                    )}
                     <MobileField label="Block">
                         {/* Plain text on mobile — the drawer carries the block link. */}
                         <Slot slot={slot} />
@@ -187,7 +205,7 @@ function TransactionRow({
                     <MobileField label="Programs">{programsBlock}</MobileField>
                 </div>
 
-                <div className={cn('hidden items-baseline gap-4 lg:grid', ROW_PADDING, historyGridCols(hasTimestamps))}>
+                <div className={cn('hidden items-baseline gap-4 lg:grid', ROW_PADDING, historyGridCols(columns))}>
                     <div className="min-w-0">
                         <div className="flex min-w-0 items-center gap-2">
                             <span className="min-w-0 text-sm">{signatureLink}</span>
@@ -196,7 +214,13 @@ function TransactionRow({
                         <div className="mt-1">{programsBlock}</div>
                     </div>
 
-                    {hasTimestamps && (
+                    {columns.hasTimestamps && columns.memoUnderTime && (
+                        <div className="min-w-0 text-sm">
+                            <TimeWithMemo blockTime={blockTime} memos={memos} />
+                        </div>
+                    )}
+
+                    {columns.hasTimestamps && !columns.memoUnderTime && (
                         <div className="text-outer-space-300">
                             {blockTime ? (
                                 // Two-line stack: absolute UTC timestamp on top, relative age beneath.
@@ -207,7 +231,7 @@ function TransactionRow({
                                     </span>
                                 </div>
                             ) : (
-                                '---'
+                                <span className="text-sm">—</span>
                             )}
                         </div>
                     )}
@@ -223,6 +247,16 @@ function TransactionRow({
                             <RawDataSizeField state={rowTransaction} filename={signature} />
                         </div>
                     )}
+
+                    {columns.hasMemos && (
+                        <div className="min-w-0 text-sm">
+                            {memos.length > 0 ? (
+                                <MemoLines memos={memos} clamp />
+                            ) : (
+                                <span className="text-outer-space-300">—</span>
+                            )}
+                        </div>
+                    )}
                 </div>
             </DataListRow>
 
@@ -233,12 +267,27 @@ function TransactionRow({
                     signature={signature}
                     slot={slot}
                     blockTime={blockTime}
+                    memos={memos}
                     statusLabel={badge.label}
                     statusVariant={badge.variant}
                     rowTransaction={rowTransaction}
                 />
             )}
         </>
+    );
+}
+
+// REVIEW(HOO-3039): design B. The standard time component, with the memo as a second, dimmer line under it.
+function TimeWithMemo({ blockTime, memos }: { blockTime: number | null | undefined; memos: string[] }) {
+    return (
+        <div className="flex min-w-0 flex-col gap-1">
+            {blockTime ? <Timestamp unixTimestamp={blockTime} /> : <span className="text-outer-space-300">—</span>}
+            {memos.length > 0 && (
+                <div className="text-outer-space-300">
+                    <MemoLines memos={memos} clamp />
+                </div>
+            )}
+        </div>
     );
 }
 

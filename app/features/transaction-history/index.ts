@@ -1,3 +1,4 @@
+export { HistoryLayoutSection } from './ui/HistoryLayoutSection';
 export { TransactionHistoryCard } from './ui/TransactionHistoryCard';
 
 // Type-only re-exports are erased at build time, so exposing the feature's public types here carries

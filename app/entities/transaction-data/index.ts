@@ -9,6 +9,7 @@ export {
     getInstructionSummaries,
     resolveNamesFromData,
 } from './lib/instruction-summary';
+export { getTransactionMemos, parseSignatureMemo, sanitizeMemo } from './lib/memo-text';
 export { mergeTransactionMap } from './lib/merge-transaction-map';
 export { resolveInnerInstructions } from './lib/resolve-inner-instructions';
 export { isResolvedLookupTable, rowAddresses } from './lib/row-addresses';

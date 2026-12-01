@@ -10,7 +10,7 @@ import { Button } from '@components/shared/ui/button';
 import { RefreshButton } from '@components/shared/ui/refresh-button';
 import { Timestamp } from '@components/shared/ui/timestamp';
 import { estimateRequestedComputeUnitsForParsedTransaction } from '@entities/compute-unit';
-import { formatTransactionVersion } from '@entities/transaction-data';
+import { formatTransactionVersion, getTransactionMemos } from '@entities/transaction-data';
 import {
     BaseResourceFeeProjection,
     derivePriorityFeeLamports,
@@ -42,10 +42,12 @@ import { useFetchRawTransaction, useRawTransactionDetails } from '@/app/provider
 import { DownloadDropdown } from '@/app/shared/components/DownloadDropdown';
 import { AutoRefresh, useAutoRefreshInterval, WithAutoRefreshProp } from '@/app/shared/lib/use-auto-refresh';
 import { V1_TRANSACTION_SIZE_LIMIT } from '@/app/shared/lib/v1-message-bridge';
-import { type KeyValueRowInput, KeyValueRows, TextValue } from '@/app/shared/ui/key-value';
+import { type KeyValueRowInput, KeyValueRows, StackedList, TextValue } from '@/app/shared/ui/key-value';
 import { OverviewCard } from '@/app/shared/ui/OverviewCard';
 import { getEpochForSlot } from '@/app/utils/epoch-schedule';
 
+import { useTxMemoPlacement } from '../model/memo-placement';
+import { BaseMemoCard } from './BaseMemoCard';
 import { TransactionNotFoundCard } from './TransactionNotFoundCard';
 
 function getTransactionErrorReason(
@@ -81,6 +83,7 @@ export function SummaryCard({ signature, autoRefresh }: SignatureProps & WithAut
     const rawDetails = useRawTransactionDetails(signature);
     const { cluster, status: clusterStatus } = useCluster();
     const epochSchedule = useEpochSchedule();
+    const memoPlacement = useTxMemoPlacement();
     const inspectPath = useClusterPath({ pathname: `/tx/${signature}/inspect` });
     // The error link's target is only known inside the render below, so this needs the callback form.
     const buildClusterPath = useBuildClusterPath();
@@ -161,6 +164,7 @@ export function SummaryCard({ signature, autoRefresh }: SignatureProps & WithAut
     const blockhash = transaction?.message.recentBlockhash;
     const version = transactionWithMeta?.version;
     const feePayer = transaction?.message.accountKeys[0]?.pubkey;
+    const memos = transaction ? getTransactionMemos(transaction) : [];
     const priorityFeeLamports = readPriorityFeeLamports({
         declared: transactionConfig?.priorityFeeLamports,
         feeLamports: fee,
@@ -239,6 +243,21 @@ export function SummaryCard({ signature, autoRefresh }: SignatureProps & WithAut
         },
         { label: 'Confirmation', value: <TextValue mono={false}>{statusFinality}</TextValue> },
         { label: 'Signature', value: <Signature signature={signature} alignItems="start" noTruncate /> },
+        blockTime !== undefined && {
+            label: 'Timestamp',
+            value: <Timestamp unixTimestamp={blockTime} />,
+        },
+        blockTime === undefined &&
+            transactionFetchesSucceeded && {
+                label: 'Timestamp',
+                value: (
+                    <InfoTooltip bottom text="Timestamps are only available for confirmed blocks">
+                        Unavailable
+                    </InfoTooltip>
+                ),
+            },
+        // REVIEW(HOO-3039): design B moves the memo to a card of its own under Summary.
+        memoPlacement === 'summary' && memos.length > 0 && { label: 'Memo', value: <MemoValue memos={memos} /> },
         feePayer && {
             label: 'Fee payer',
             value: <Address pubkey={feePayer} link noTruncate />,
@@ -321,22 +340,9 @@ export function SummaryCard({ signature, autoRefresh }: SignatureProps & WithAut
             ),
             valueClassName: 'flex-wrap items-baseline gap-x-2',
         },
-        blockTime !== undefined && {
-            label: 'Timestamp',
-            value: <Timestamp unixTimestamp={blockTime} />,
-        },
-        blockTime === undefined &&
-            transactionFetchesSucceeded && {
-                label: 'Timestamp',
-                value: (
-                    <InfoTooltip bottom text="Timestamps are only available for confirmed blocks">
-                        Unavailable
-                    </InfoTooltip>
-                ),
-            },
     ];
 
-    return (
+    const summary = (
         <OverviewCard
             id="summary"
             title="Summary"
@@ -373,6 +379,37 @@ export function SummaryCard({ signature, autoRefresh }: SignatureProps & WithAut
         >
             <KeyValueRows rows={rows} />
         </OverviewCard>
+    );
+
+    // REVIEW(HOO-3039): design B puts the memos in a card of their own, kept close under Summary rather than a
+    // full page section away.
+    if (memoPlacement !== 'card' || memos.length === 0) return summary;
+    return (
+        <div className="flex flex-col gap-3">
+            {summary}
+            <BaseMemoCard memos={memos} />
+        </div>
+    );
+}
+
+// Shown as written: a memo is the sender's note, and its line breaks and spacing are part of it.
+function MemoValue({ memos }: { memos: string[] }) {
+    if (memos.length === 1) {
+        return (
+            <TextValue mono={false} preserveWhitespace>
+                {memos[0]}
+            </TextValue>
+        );
+    }
+    return (
+        <StackedList mono={false}>
+            {memos.map((memo, index) => (
+                // Index key: two memos in one transaction can carry the same text.
+                <li key={index} className="whitespace-pre-wrap break-words">
+                    {memo}
+                </li>
+            ))}
+        </StackedList>
     );
 }
 

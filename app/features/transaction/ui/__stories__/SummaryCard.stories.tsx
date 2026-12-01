@@ -1,6 +1,7 @@
 import { mockTransactionStatus } from '@storybook-config/__fixtures__/transactions';
 import { nextjsParameters } from '@storybook-config/decorators';
 import type { Meta, StoryObj } from '@storybook-config/types';
+import { expect, within } from 'storybook/test';
 
 import { AutoRefresh } from '@/app/shared/lib/use-auto-refresh';
 
@@ -9,6 +10,8 @@ import {
     MOCK_FAILED_STATUS,
     MOCK_FAILED_TX,
     MOCK_LOOSE_BUDGET_TX,
+    MOCK_MEMO,
+    MOCK_MEMO_TX,
     MOCK_PARSED_TX,
     MOCK_PARSED_TX_NO_BLOCK_TIME,
     MOCK_RAW_TX,
@@ -130,4 +133,25 @@ export const LooseComputeBudget: Story = {
             );
         },
     ],
+};
+
+// A transfer tagged with a payout reference: the memo gets its own row, after the signature and the timestamp.
+export const WithMemo: Story = {
+    decorators: [
+        Story => {
+            const Wrapper = withTransactionProviders(
+                { [DEFAULT_SIGNATURE]: MOCK_MEMO_TX },
+                { [DEFAULT_SIGNATURE]: MOCK_STATUS },
+                { [DEFAULT_SIGNATURE]: MOCK_RAW_TX },
+            );
+            return (
+                <Wrapper>
+                    <Story />
+                </Wrapper>
+            );
+        },
+    ],
+    play: async ({ canvasElement }) => {
+        await expect(await within(canvasElement).findByText(MOCK_MEMO)).toBeVisible();
+    },
 };

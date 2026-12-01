@@ -22,6 +22,7 @@ const withCluster: Decorator = Story => (
 const meta = {
     args: {
         blockTime: BLOCK_TIME,
+        memos: [],
         onOpenChange: fn(),
         open: true,
         rowTransaction: {
@@ -58,6 +59,16 @@ export const Default: Story = {
     },
 };
 
+// A payout tagged with its reference ID: the Memo row sits under the time, with its own copy button.
+export const WithMemo: Story = {
+    args: { memos: ['PAYOUT-EX-abac8c1d-0b5e-4c7a-9b2e-11f3d2c4a5b6'] },
+    play: async () => {
+        const drawer = within(document.body);
+        await expect(await drawer.findByText('PAYOUT-EX-abac8c1d-0b5e-4c7a-9b2e-11f3d2c4a5b6')).toBeVisible();
+        await expect(drawer.getByRole('button', { name: 'Copy memo' })).toBeVisible();
+    },
+};
+
 // A failed transaction shows the warning badge.
 export const Failed: Story = {
     args: {
@@ -76,7 +87,7 @@ export const Loading: Story = {
     args: { rowTransaction: { status: 'loading' } },
 };
 
-// No block time and no instructions to list, so the Time row is hidden and Programs shows "---".
+// No block time and no instructions to list, so the Time row is hidden and Programs shows a dim em dash.
 export const Unavailable: Story = {
     args: { blockTime: null, rowTransaction: { messageBytes: MESSAGE_BYTES, status: 'loaded', summaries: [] } },
 };
