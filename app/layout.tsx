@@ -17,8 +17,10 @@ import { SearchBar } from '@/app/components/SearchBarLoader';
 import { TokenInfoBatchProvider } from '@/app/entities/token-info';
 import { CookieConsent } from '@/app/features/cookie';
 import { DesignMenu } from '@/app/features/design-menu';
-import { TxMemoSection } from '@/app/features/transaction';
-import { HistoryLayoutSection } from '@/app/features/transaction-history';
+// REVIEW(design-menu): deep paths, not the feature barrels: a barrel would pull its heavy cards into every route's
+// shared chunk through this layout.
+import { TxMemoSection } from '@/app/features/transaction/ui/TxMemoSection';
+import { HistoryLayoutSection } from '@/app/features/transaction-history/ui/HistoryLayoutSection';
 import { VisibilityProvider } from '@/app/shared/lib/visibility';
 import { rubikFont } from '@/app/styles';
 import { botIdProtectedRoutes } from '@/config/botid-middleware.mjs';
