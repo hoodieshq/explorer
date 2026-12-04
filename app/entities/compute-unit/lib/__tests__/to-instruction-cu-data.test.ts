@@ -1,4 +1,5 @@
 import type { Invocation, ParsedProgramLogs } from '@entities/program-logs/@x/compute-unit';
+import { address } from '@solana/kit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Logger } from '@/app/shared/lib/logger';
@@ -338,11 +339,7 @@ describe('toInstructionCUData', () => {
 });
 
 function mockInstruction(programId: string) {
-    return {
-        programId: {
-            toBase58: () => programId,
-        },
-    };
+    return { programId: address(programId) };
 }
 
 function endedInvocation(programAddress: string, computeUnits?: number): Invocation {
