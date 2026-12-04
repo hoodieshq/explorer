@@ -1,3 +1,4 @@
+import { UnsupportedTransactionVersionError } from '@explorer/parsers/transaction';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -352,6 +353,21 @@ describe('inspect_entity handler', () => {
             '[entity-inspector] inspect_entity transaction resolution failed',
             expect.objectContaining({ identifier: TRANSACTION_IDENTIFIER }),
         );
+    });
+
+    it('should map a fetch rejected for an unsupported transaction version to CURRENTLY_UNSUPPORTED', async () => {
+        const dependencies = createDependencies({
+            fetchTransaction: vi.fn().mockRejectedValue(new UnsupportedTransactionVersionError(2)),
+        });
+
+        const result = await handleInspectEntity({ identifier: TRANSACTION_IDENTIFIER }, dependencies);
+        const envelope = parseEnvelope(result);
+
+        expect(result.isError).toBe(true);
+        expect(envelope).toEqual({
+            errors: [{ code: 'CURRENTLY_UNSUPPORTED', message: 'Transaction version 2 is not supported.' }],
+            payload: { entity: { kind: 'transaction' } },
+        });
     });
 
     it('should return NOT_FOUND for account probes with explicit null', async () => {

@@ -1,4 +1,10 @@
-import { createSolanaRpc, MAX_SUPPORTED_TRANSACTION_VERSION } from '@solana/kit';
+import { UnsupportedTransactionVersionError } from '@explorer/parsers/transaction';
+import {
+    createSolanaRpc,
+    MAX_SUPPORTED_TRANSACTION_VERSION,
+    SOLANA_ERROR__JSON_RPC__SERVER_ERROR_UNSUPPORTED_TRANSACTION_VERSION,
+    SolanaError,
+} from '@solana/kit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RPC_REQUEST_TIMEOUT_MS } from '../../shared/constants.js';
@@ -111,13 +117,13 @@ describe('solana rpc adapter', () => {
         await client.fetchTransaction('signature', 'mainnet-beta', {
             commitment: 'confirmed',
             encoding: 'jsonParsed',
-            maxSupportedTransactionVersion: 1,
+            maxSupportedTransactionVersion: 0,
         });
 
         expect(getTransactionMock).toHaveBeenCalledWith('signature', {
             commitment: 'confirmed',
             encoding: 'jsonParsed',
-            maxSupportedTransactionVersion: 1,
+            maxSupportedTransactionVersion: 0,
         });
     });
 
@@ -147,6 +153,31 @@ describe('solana rpc adapter', () => {
         await expect(client.fetchTransaction('signature', 'mainnet-beta')).rejects.toBeInstanceOf(
             SourceUnavailableError,
         );
+    });
+
+    it('should map the RPC unsupported transaction version error to UnsupportedTransactionVersionError', async () => {
+        const rpcError = new SolanaError(SOLANA_ERROR__JSON_RPC__SERVER_ERROR_UNSUPPORTED_TRANSACTION_VERSION, {
+            __serverMessage:
+                'Transaction version (2) is not supported by the requesting client. Please try the request again with the following configuration parameter: "maxSupportedTransactionVersion": 2',
+        });
+        getTransactionMock.mockReturnValue({ send: vi.fn().mockRejectedValue(rpcError) });
+
+        const error = await client.fetchTransaction('signature', 'mainnet-beta').catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(UnsupportedTransactionVersionError);
+        expect(error).toMatchObject({ version: 2 });
+    });
+
+    it('should report an unknown version when the unsupported version message has no version', async () => {
+        const rpcError = new SolanaError(SOLANA_ERROR__JSON_RPC__SERVER_ERROR_UNSUPPORTED_TRANSACTION_VERSION, {
+            __serverMessage: 'Transaction version is not supported',
+        });
+        getTransactionMock.mockReturnValue({ send: vi.fn().mockRejectedValue(rpcError) });
+
+        const error = await client.fetchTransaction('signature', 'mainnet-beta').catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(UnsupportedTransactionVersionError);
+        expect(error).toMatchObject({ version: 'unknown' });
     });
 
     it('should fetch DAS getAsset through the direct JSON-RPC path', async () => {
