@@ -161,7 +161,7 @@ Neither program's naming ever consults an IDL.
 **3. Cluster coverage.** A PMP IDL is an on-chain account, so it exists per cluster. As of 2026-08-19 the
 Compute Budget IDL account is present on mainnet and devnet, **absent on testnet**, and unreachable on
 custom/localhost —
-`useProgramIdlNames` returns an empty map there, having no client-side fallback (unlike `useProgramIdls`).
+`useProgramIdlNames` returns an empty `idlNames` map there, having no client-side fallback (unlike `useProgramIdls`).
 A discriminator lookup works on every cluster.
 
 ### Not reasons

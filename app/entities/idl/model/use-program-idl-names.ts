@@ -22,7 +22,11 @@ export type { InstructionNameResolver, ProgramIdlNames };
  * The last source `transaction-data` tries and the only one that fetches, so an empty map means "no
  * IDL", never "nothing is named yet".
  */
-export function useProgramIdlNames(programIds: string[], cluster: Cluster, url: string): Map<string, ProgramIdlNames> {
+export function useProgramIdlNames(
+    programIds: string[],
+    cluster: Cluster,
+    url: string,
+): { idlNames: Map<string, ProgramIdlNames>; settled: boolean } {
     const resolvable = useMemo(
         () =>
             shouldUseDirectRpc(cluster, url)
@@ -66,7 +70,7 @@ export function useProgramIdlNames(programIds: string[], cluster: Cluster, url: 
         { errorRetryCount: 3 },
     );
 
-    return useMemo(() => {
+    const idlNames = useMemo(() => {
         const resolvers = new Map<string, ProgramIdlNames>();
         for (const [id, idls] of data ?? []) {
             // Program-metadata IDL is preferred; Anchor only names what program-metadata can't.
@@ -75,4 +79,6 @@ export function useProgramIdlNames(programIds: string[], cluster: Cluster, url: 
         }
         return resolvers;
     }, [data]);
+
+    return { idlNames, settled: resolvable.length === 0 || data !== undefined };
 }

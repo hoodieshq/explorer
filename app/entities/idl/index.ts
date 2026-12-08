@@ -22,6 +22,7 @@ export { getIdlDeclaredAddress } from './lib/utils';
 export { useProgramIdlNames } from './model/use-program-idl-names';
 export type { InstructionNameResolver, ProgramIdlNames } from './model/use-program-idl-names';
 export { buildProgramName } from './model/instruction-name-table';
+export { findIdlError } from './model/idl-error';
 
 export { getIdlSpecType as getDisplayIdlSpecType } from './model/converters/convert-display-idl';
 export { formatDisplayIdl, formatSerdeIdl, getFormattedIdl } from './model/formatters/format';

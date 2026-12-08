@@ -62,24 +62,54 @@ export type ProgramError = {
 export type SupportedTransactionError = KitTransactionError | Web3TransactionError;
 
 export function getTransactionInstructionError(error?: SupportedTransactionError | null): ProgramError | undefined {
-    if (!error) {
-        return;
-    }
+    const instructionError = readInstructionError(error);
+    if (!instructionError) return;
 
-    if (typeof error === 'object' && 'InstructionError' in error) {
-        const innerError = error.InstructionError;
-        if (!Array.isArray(innerError) || innerError.length < 2) return;
-        // kit's JSON parser can retain RPC integers as bigint. Instruction indexes are bounded by
-        // the transaction's instruction count, so convert only where the value indexes a UI array.
-        const index = Number(innerError[0]);
-        const instructionError = innerError[1];
+    return {
+        index: instructionError.index,
+        message: getInstructionError(instructionError.inner),
+    };
+}
 
+type InstructionError = {
+    index: number;
+    cause: { kind: 'custom'; code: number } | { kind: 'builtin'; name: string; message: string | undefined };
+};
+
+export function parseInstructionError(error?: SupportedTransactionError | null): InstructionError | undefined {
+    const instructionError = readInstructionError(error);
+    if (!instructionError) return;
+
+    const { index, inner } = instructionError;
+    if (typeof inner === 'string') {
+        const message = instructionErrorMessage.get(inner);
         return {
+            cause: { kind: 'builtin', message: message?.includes('{0}') ? undefined : message, name: inner },
             index,
-            message: getInstructionError(instructionError),
         };
     }
-    return undefined;
+    if (inner === null || typeof inner !== 'object') return;
+    if ('Custom' in inner) return { cause: { code: Number(inner.Custom), kind: 'custom' }, index };
+
+    const [name] = Object.keys(inner);
+    if (name === undefined) return;
+    const value: unknown = Object.values(inner)[0];
+    return {
+        cause: { kind: 'builtin', message: instructionErrorMessage.get(name)?.replace('{0}', String(value)), name },
+        index,
+    };
+}
+
+function readInstructionError(
+    error: SupportedTransactionError | null | undefined,
+): { index: number; inner: unknown } | undefined {
+    if (!error || typeof error !== 'object' || !('InstructionError' in error)) return;
+
+    const innerError = error.InstructionError;
+    if (!Array.isArray(innerError) || innerError.length < 2) return;
+    // kit's JSON parser can retain RPC integers as bigint. Instruction indexes are bounded by
+    // the transaction's instruction count, so convert only where the value indexes a UI array.
+    return { index: Number(innerError[0]), inner: innerError[1] };
 }
 
 function getInstructionError(error: unknown): string {

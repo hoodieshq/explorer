@@ -140,6 +140,33 @@ describe('instruction-name-table', () => {
         });
     });
 
+    describe('resolveErrorName', () => {
+        const anchorErrors = {
+            errors: [{ code: 6001, msg: 'Slippage exceeded', name: 'SlippageExceeded' }],
+        } as unknown as SupportedIdl;
+        const codamaErrors = {
+            kind: 'rootNode',
+            program: { errors: [{ code: 6001, kind: 'errorNode', message: 'Invalid tick', name: 'invalidTick' }] },
+            standard: 'codama',
+            version: '1.0.0',
+        } as unknown as SupportedIdl;
+
+        it('should resolve an error name by code from an IDL that holds only errors', () => {
+            expect(buildProgramIdlNames([anchorErrors], VOTING_ADDRESS)?.resolveErrorName?.(6001)).toBe(
+                'SlippageExceeded',
+            );
+            expect(buildProgramIdlNames([codamaErrors], VOTING_ADDRESS)?.resolveErrorName?.(6001)).toBe('InvalidTick');
+            expect(buildProgramIdlNames([anchorErrors], VOTING_ADDRESS)?.resolveErrorName?.(7)).toBeUndefined();
+            expect(buildProgramIdlNames([anchorIdl], VOTING_ADDRESS)).toMatchObject({ resolveErrorName: undefined });
+        });
+
+        it('should take the error name from the first IDL that holds the code', () => {
+            const names = buildProgramIdlNames([codamaErrors, anchorErrors], VOTING_ADDRESS);
+
+            expect(names?.resolveErrorName?.(6001)).toBe('InvalidTick');
+        });
+    });
+
     describe('buildProgramIdlNames', () => {
         it('should bundle the program name with the instruction-name resolver', () => {
             const names = buildProgramIdlNames([anchorIdl], VOTING_ADDRESS);
@@ -194,7 +221,7 @@ describe('instruction-name-table', () => {
                     },
                 ],
             } as unknown as SupportedIdl;
-            expect(buildProgramIdlNames([rejectedIdl], ammV3Modern.address)).toEqual({
+            expect(buildProgramIdlNames([rejectedIdl], ammV3Modern.address)).toMatchObject({
                 programName: 'Amm V3',
                 resolveInstructionName: undefined,
             });
