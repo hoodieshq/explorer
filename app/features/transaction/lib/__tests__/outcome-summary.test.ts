@@ -4,7 +4,7 @@ import { ComputeBudgetProgram, PublicKey, SystemProgram } from '@solana/web3.js'
 import { BigNumber } from 'bignumber.js';
 import { describe, expect, it } from 'vitest';
 
-import { getTransactionOutcome, toOutcomeClass, type TransactionOutcome } from '../transaction-outcome';
+import { getOutcomeSummary, type OutcomeSummary, toOutcomeClass } from '../outcome-summary';
 
 const PAYER = new PublicKey('9noXzpXnkyEcKF3AeXqUHTdR59V5uvrRBUZ9bwfQwxNq');
 const SECOND_SIGNER = new PublicKey('GsbwXfJraMomNxBcpR3DBr9yoWR2PmN93PEaYJz7MSTN');
@@ -26,14 +26,14 @@ const SET_LIMIT: NamedInstruction = {
 };
 const NO_IDL_NAMES = new Map<string, ProgramIdlNames>();
 
-describe('getTransactionOutcome', () => {
+describe('getOutcomeSummary', () => {
     describe('kind', () => {
         it('should be failed for a failed transaction that moved a token balance of the fee payer', () => {
             const transactionWithMeta = transaction({
                 tokens: [{ account: TOKEN_ACCOUNT_A, owner: PAYER, post: '0', pre: '5' }],
             });
 
-            const outcome = getTransactionOutcome({
+            const outcome = getOutcomeSummary({
                 err: { InstructionError: [1, 'InvalidArgument'] },
                 idlNames: NO_IDL_NAMES,
                 instructions: [SET_LIMIT, BUY],
@@ -292,7 +292,7 @@ describe('toOutcomeClass', () => {
     const paid = [{ delta: new BigNumber(-1), kind: 'sol' as const }];
     const received = [{ delta: new BigNumber(1), kind: 'sol' as const }];
 
-    it.each<[string, TransactionOutcome]>([
+    it.each<[string, OutcomeSummary]>([
         [
             'transaction-error',
             { cause: { account: undefined, kind: 'transaction-error', name: 'AccountInUse' }, kind: 'failed' },
@@ -315,8 +315,8 @@ describe('toOutcomeClass', () => {
 const ANCHOR_ERROR_6040 =
     'Program log: AnchorError thrown in programs/pump-amm/src/instructions/buy.rs:258. Error Code: BuySlippageBelowMinBaseAmountOut. Error Number: 6040. Error Message: buy: slippage - would buy less tokens than expected min_base_amount_out.';
 
-function outcomeOf(input: Partial<Parameters<typeof getTransactionOutcome>[0]>): TransactionOutcome {
-    return getTransactionOutcome({
+function outcomeOf(input: Partial<Parameters<typeof getOutcomeSummary>[0]>): OutcomeSummary {
+    return getOutcomeSummary({
         err: null,
         idlNames: NO_IDL_NAMES,
         instructions: [BUY],
@@ -325,7 +325,7 @@ function outcomeOf(input: Partial<Parameters<typeof getTransactionOutcome>[0]>):
     });
 }
 
-function causeOf(input: Partial<Parameters<typeof getTransactionOutcome>[0]>) {
+function causeOf(input: Partial<Parameters<typeof getOutcomeSummary>[0]>) {
     const outcome = outcomeOf({ transactionWithMeta: transaction(), ...input });
     if (outcome.kind !== 'failed') throw new Error(`expected a failed outcome, got ${outcome.kind}`);
     return outcome.cause;

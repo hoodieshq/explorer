@@ -6,9 +6,9 @@ import React from 'react';
 
 import { getAmountMultiplier, useScaledUiAmountMultiplier } from '@/app/providers/accounts/tokens';
 
-import type { BalanceChange, FailureCause, TransactionOutcome } from '../lib/transaction-outcome';
+import type { BalanceChange, FailureCause, OutcomeSummary } from '../lib/outcome-summary';
 
-type ShownOutcome = Exclude<TransactionOutcome, { kind: 'unknown' }>;
+type ShownOutcome = Exclude<OutcomeSummary, { kind: 'unknown' }>;
 
 export function OutcomeValue({ outcome, feePayer }: { outcome: ShownOutcome; feePayer: PublicKey | undefined }) {
     return (

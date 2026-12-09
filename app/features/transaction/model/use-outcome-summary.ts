@@ -10,12 +10,12 @@ import { transactionOutcomeAnalytics } from '@/app/shared/lib/analytics';
 
 import {
     getFailedProgramAddress,
-    getTransactionOutcome,
+    getOutcomeSummary,
+    type OutcomeSummary,
     toOutcomeClass,
-    type TransactionOutcome,
-} from '../lib/transaction-outcome';
+} from '../lib/outcome-summary';
 
-export function useTransactionOutcome({
+export function useOutcomeSummary({
     signature,
     info,
     details,
@@ -23,7 +23,7 @@ export function useTransactionOutcome({
     signature: string;
     info: TransactionStatusInfo | undefined;
     details: CacheEntry<Details> | undefined;
-}): TransactionOutcome {
+}): OutcomeSummary {
     const { cluster, url } = useCluster();
     const transactionWithMeta = details?.data?.transactionWithMeta ?? undefined;
     const err = info?.result.err;
@@ -36,9 +36,8 @@ export function useTransactionOutcome({
     }, [err, transactionWithMeta]);
     const { idlNames, settled: errorNamesSettled } = useProgramIdlNames(failedProgramIds, cluster, url);
 
-    const outcome = useMemo<TransactionOutcome>(
-        () =>
-            info ? getTransactionOutcome({ err, idlNames, instructions, transactionWithMeta }) : { kind: 'unknown' },
+    const outcome = useMemo<OutcomeSummary>(
+        () => (info ? getOutcomeSummary({ err, idlNames, instructions, transactionWithMeta }) : { kind: 'unknown' }),
         [info, err, idlNames, instructions, transactionWithMeta],
     );
 

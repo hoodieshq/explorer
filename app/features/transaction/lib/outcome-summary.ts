@@ -9,7 +9,7 @@ import { toSafeUint } from '@/app/shared/lib/bigint-to-number';
 
 import { generateTokenBalanceRows } from './token-balance-rows';
 
-export type TransactionOutcome =
+export type OutcomeSummary =
     | { kind: 'failed'; cause: FailureCause }
     | {
           kind: 'balance-change';
@@ -33,7 +33,7 @@ type ErrorAccount = { kind: 'address'; address: PublicKey } | { kind: 'index'; i
 
 export type BalanceChange = { kind: 'sol'; delta: BigNumber } | { kind: 'token'; mint: string; delta: BigNumber };
 
-export function getTransactionOutcome({
+export function getOutcomeSummary({
     err,
     transactionWithMeta,
     instructions,
@@ -43,7 +43,7 @@ export function getTransactionOutcome({
     transactionWithMeta: TransactionWithMeta | undefined;
     instructions: readonly NamedInstruction[];
     idlNames: ReadonlyMap<string, ProgramIdlNames>;
-}): TransactionOutcome {
+}): OutcomeSummary {
     if (err) return { cause: getFailureCause({ err, idlNames, instructions, transactionWithMeta }), kind: 'failed' };
     if (!transactionWithMeta) return { kind: 'unknown' };
 
@@ -57,7 +57,7 @@ export function getTransactionOutcome({
 type OutcomeClass =
     FailureCause['kind'] | 'paid-and-received' | 'paid' | 'received' | 'calls-named' | 'calls-unnamed' | 'unknown';
 
-export function toOutcomeClass(outcome: TransactionOutcome): OutcomeClass {
+export function toOutcomeClass(outcome: OutcomeSummary): OutcomeClass {
     switch (outcome.kind) {
         case 'failed':
             return outcome.cause.kind;

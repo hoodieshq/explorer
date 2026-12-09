@@ -41,7 +41,7 @@ import { type KeyValueRowInput, KeyValueRows, TextValue } from '@/app/shared/ui/
 import { OverviewCard } from '@/app/shared/ui/OverviewCard';
 import { getEpochForSlot } from '@/app/utils/epoch-schedule';
 
-import { useTransactionOutcome } from '../model/use-transaction-outcome';
+import { useOutcomeSummary } from '../model/use-outcome-summary';
 import { OutcomeValue } from './OutcomeValue';
 import { TransactionNotFoundCard } from './TransactionNotFoundCard';
 
@@ -66,7 +66,7 @@ export function SummaryCard({ signature, autoRefresh }: SignatureProps & WithAut
     const rawVersion = rawDetails?.data?.raw?.version;
     const blockTime = rawDetails?.data?.raw?.blockTime ?? details?.data?.transactionWithMeta?.blockTime ?? undefined;
     const transactionFetchesSucceeded = isFetched(rawDetails) && isFetched(details);
-    const outcome = useTransactionOutcome({ details, info: status?.data?.info ?? undefined, signature });
+    const outcome = useOutcomeSummary({ details, info: status?.data?.info ?? undefined, signature });
 
     useEffect(() => {
         if (!rawDetails && clusterStatus === ClusterStatus.Connected) {
