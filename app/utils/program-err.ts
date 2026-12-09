@@ -62,76 +62,41 @@ export type ProgramError = {
 export type SupportedTransactionError = KitTransactionError | Web3TransactionError;
 
 export function getTransactionInstructionError(error?: SupportedTransactionError | null): ProgramError | undefined {
-    const instructionError = readInstructionError(error);
+    const instructionError = parseInstructionError(error);
     if (!instructionError) return;
 
-    return {
-        index: instructionError.index,
-        message: getInstructionError(instructionError.inner),
-    };
+    const { cause, index } = instructionError;
+    return { index, message: cause.kind === 'custom' ? formatErrorMessage('Custom', cause.code) : cause.message };
 }
 
 type InstructionError = {
     index: number;
-    cause: { kind: 'custom'; code: number } | { kind: 'builtin'; name: string; message: string | undefined };
+    cause: { kind: 'custom'; code: number } | { kind: 'builtin'; message: string };
 };
 
 export function parseInstructionError(error?: SupportedTransactionError | null): InstructionError | undefined {
-    const instructionError = readInstructionError(error);
-    if (!instructionError) return;
-
-    const { index, inner } = instructionError;
-    if (typeof inner === 'string') {
-        const message = instructionErrorMessage.get(inner);
-        return {
-            cause: { kind: 'builtin', message: message?.includes('{0}') ? undefined : message, name: inner },
-            index,
-        };
-    }
-    if (inner === null || typeof inner !== 'object') return;
-    if ('Custom' in inner) return { cause: { code: Number(inner.Custom), kind: 'custom' }, index };
-
-    const [name] = Object.keys(inner);
-    if (name === undefined) return;
-    const value: unknown = Object.values(inner)[0];
-    return {
-        cause: { kind: 'builtin', message: instructionErrorMessage.get(name)?.replace('{0}', String(value)), name },
-        index,
-    };
-}
-
-function readInstructionError(
-    error: SupportedTransactionError | null | undefined,
-): { index: number; inner: unknown } | undefined {
     if (!error || typeof error !== 'object' || !('InstructionError' in error)) return;
 
     const innerError = error.InstructionError;
     if (!Array.isArray(innerError) || innerError.length < 2) return;
     // kit's JSON parser can retain RPC integers as bigint. Instruction indexes are bounded by
     // the transaction's instruction count, so convert only where the value indexes a UI array.
-    return { index: Number(innerError[0]), inner: innerError[1] };
+    const index = Number(innerError[0]);
+    const inner: unknown = innerError[1];
+
+    if (typeof inner === 'string') return { cause: { kind: 'builtin', message: formatErrorMessage(inner) }, index };
+    if (inner === null || typeof inner !== 'object') return;
+    if ('Custom' in inner) return { cause: { code: Number(inner.Custom), kind: 'custom' }, index };
+
+    const [entry] = Object.entries(inner);
+    if (entry === undefined) return;
+    const [name, value] = entry;
+    return { cause: { kind: 'builtin', message: formatErrorMessage(name, value) }, index };
 }
 
-function getInstructionError(error: unknown): string {
-    let out;
-    let value;
-
-    if (typeof error === 'string') {
-        const message = instructionErrorMessage.get(error);
-        if (message) {
-            return message;
-        }
-    } else if (error !== null && typeof error === 'object' && 'Custom' in error) {
-        out = instructionErrorMessage.get('Custom');
-        value = error['Custom'];
-    } else if (error !== null && typeof error === 'object' && 'BorshIoError' in error) {
-        out = instructionErrorMessage.get('BorshIoError');
-        value = error['BorshIoError'];
-    }
-
-    if (out && value) {
-        return out.replace('{0}', String(value));
-    }
-
-    return 'Unknown instruction error';
+function formatErrorMessage(name: string, value?: unknown): string {
+    const message = instructionErrorMessage.get(name);
+    if (message === undefined) return name;
+    if (!message.includes('{0}')) return message;
+    return value === undefined ? name : message.replace('{0}', String(value));
 }

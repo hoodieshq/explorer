@@ -98,7 +98,7 @@ function getFailureCause({
 
     const { cause, index } = instructionError;
     const failed: FailedInstruction = { index, instruction: instructions.at(index) };
-    if (cause.kind === 'builtin') return { ...failed, kind: 'instruction-error', message: cause.message ?? cause.name };
+    if (cause.kind === 'builtin') return { ...failed, kind: 'instruction-error', message: cause.message };
 
     const anchorError = (transactionWithMeta?.meta?.logMessages ?? [])
         .map(parseAnchorErrorLog)
