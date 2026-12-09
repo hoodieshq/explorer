@@ -41,7 +41,12 @@ describe('getTransactionOutcome', () => {
             });
 
             expect(outcome).toEqual({
-                cause: { index: 1, instruction: BUY, kind: 'instruction-error', message: 'invalid program argument' },
+                cause: {
+                    index: 1,
+                    instruction: BUY,
+                    kind: 'builtin-instruction-error',
+                    message: 'invalid program argument',
+                },
                 kind: 'failed',
             });
         });
@@ -110,7 +115,7 @@ describe('getTransactionOutcome', () => {
             const cause = causeOf({ err: { InstructionError: [0, 'BuiltinProgramsMustConsumeComputeUnits'] } });
 
             expect(cause).toMatchObject({
-                kind: 'instruction-error',
+                kind: 'builtin-instruction-error',
                 message: 'BuiltinProgramsMustConsumeComputeUnits',
             });
         });

@@ -162,7 +162,7 @@ describe('SummaryCard outcome row', () => {
 
             await waitFor(() => expect(mocks.gtag).toHaveBeenCalledTimes(1));
             expect(mocks.gtag).toHaveBeenCalledWith('event', 'tx_outcome_viewed', {
-                outcome_class: 'instruction-error',
+                outcome_class: 'builtin-instruction-error',
                 transaction_version: 'legacy',
             });
 

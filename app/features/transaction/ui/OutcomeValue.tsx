@@ -65,7 +65,7 @@ function FailedSentence({ cause }: { cause: FailureCause }) {
 
 function getFailureText(cause: Exclude<FailureCause, { kind: 'transaction-error' }>): string {
     switch (cause.kind) {
-        case 'instruction-error':
+        case 'builtin-instruction-error':
             return cause.message;
         case 'program-error-named':
             return cause.message === undefined ? cause.name : `${cause.name}. ${cause.message}`;

@@ -23,7 +23,7 @@ export type TransactionOutcome =
 
 export type FailureCause =
     | { kind: 'transaction-error'; name: string; account: ErrorAccount | undefined }
-    | ({ kind: 'instruction-error'; message: string } & FailedInstruction)
+    | ({ kind: 'builtin-instruction-error'; message: string } & FailedInstruction)
     | ({ kind: 'program-error-named'; name: string; message: string | undefined } & FailedInstruction)
     | ({ kind: 'program-error-code'; code: number } & FailedInstruction);
 
@@ -100,7 +100,7 @@ function getFailureCause({
 
     const { cause, index } = instructionError;
     const failed: FailedInstruction = { index, instruction: instructions.at(index) };
-    if (cause.kind === 'builtin') return { ...failed, kind: 'instruction-error', message: cause.message };
+    if (cause.kind === 'builtin') return { ...failed, kind: 'builtin-instruction-error', message: cause.message };
 
     const anchorError = (transactionWithMeta?.meta?.logMessages ?? [])
         .map(parseAnchorErrorLog)
