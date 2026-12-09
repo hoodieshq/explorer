@@ -20,7 +20,7 @@ export type { InstructionNameResolver, ProgramIdlNames };
  * pure. Builtins and custom/localhost clusters resolve to nothing.
  *
  * The map is empty while the fetch is open, so an empty map means "no IDL" only once `settled` is true.
- * A failed fetch also sets `settled`.
+ * A failed fetch also sets `settled`, and an SWR retry can still fill the map after it.
  */
 export function useProgramIdlNames(
     programIds: string[],
