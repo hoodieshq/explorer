@@ -7,7 +7,7 @@ import { BigNumber } from 'bignumber.js';
 
 import { toSafeUint } from '@/app/shared/lib/bigint-to-number';
 
-import { generateTokenBalanceRows } from '../ui/TokenBalancesCard';
+import { generateTokenBalanceRows } from './token-balance-rows';
 
 export type TransactionOutcome =
     | { kind: 'failed'; cause: FailureCause }
