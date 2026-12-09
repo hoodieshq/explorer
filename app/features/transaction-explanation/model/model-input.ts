@@ -143,7 +143,10 @@ function toModelLogs(logs: readonly string[]): string[] {
 
 function findCustomErrorCode(error: unknown): number | undefined {
     if (typeof error !== 'object' || error === null) return undefined;
-    if ('Custom' in error && typeof error.Custom === 'number') return error.Custom;
+    // The RPC client decodes the code as a bigint.
+    if ('Custom' in error && (typeof error.Custom === 'number' || typeof error.Custom === 'bigint')) {
+        return Number(error.Custom);
+    }
     for (const value of Object.values(error)) {
         const code = findCustomErrorCode(value);
         if (code !== undefined) return code;

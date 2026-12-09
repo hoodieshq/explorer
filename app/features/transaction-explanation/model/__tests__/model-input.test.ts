@@ -160,11 +160,11 @@ describe('buildModelInput', () => {
         expect(buildModelInput(inspected(), { ...OPTIONS, maxBytes: 100 }).input).toBeUndefined();
     });
 
-    it('should read the custom code of a failed transaction', () => {
+    it('should read the custom code of a failed transaction, which the RPC client decodes as a bigint', () => {
         const transaction = inspected();
         transaction.payload.entity = {
             ...transaction.payload.entity,
-            error: { InstructionError: [0, { Custom: 6001 }] },
+            error: { InstructionError: [0n, { Custom: 6001n }] },
             status: 'failed',
         };
 
