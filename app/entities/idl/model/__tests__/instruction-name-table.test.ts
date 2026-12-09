@@ -221,8 +221,9 @@ describe('instruction-name-table', () => {
                     },
                 ],
             } as unknown as SupportedIdl;
-            expect(buildProgramIdlNames([rejectedIdl], ammV3Modern.address)).toMatchObject({
+            expect(buildProgramIdlNames([rejectedIdl], ammV3Modern.address)).toEqual({
                 programName: 'Amm V3',
+                resolveErrorName: expect.any(Function),
                 resolveInstructionName: undefined,
             });
         });
