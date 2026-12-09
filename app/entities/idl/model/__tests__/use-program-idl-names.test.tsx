@@ -132,15 +132,13 @@ describe('useProgramIdlNames', () => {
         expect(result.current.settled).toBe(true);
     });
 
-    it('should not report settled while every fetch fails', async () => {
+    it('should report settled when every fetch fails', async () => {
         mocks.fetch.mockResolvedValue({ ok: false, status: 502 });
 
         const { result } = render([VOTING]);
 
-        await waitForHook(() =>
-            expect(Logger.warn).toHaveBeenCalledWith(expect.stringContaining('IDL fetch failed'), expect.anything()),
-        );
-        expect(result.current.settled).toBe(false);
+        await waitForHook(() => expect(result.current.settled).toBe(true));
+        expect(result.current.idlNames.size).toBe(0);
     });
 
     // Compute Budget reaches this hook on nearly every transaction, so its exclusion is load-bearing.

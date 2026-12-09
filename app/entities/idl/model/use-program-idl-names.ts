@@ -19,8 +19,8 @@ export type { InstructionNameResolver, ProgramIdlNames };
  * resolve names without any per-row data hooks — the list/line components stay pure. Builtins and
  * custom/localhost clusters resolve to nothing.
  *
- * The last source `transaction-data` tries and the only one that fetches, so an empty map means "no
- * IDL", never "nothing is named yet".
+ * The map is empty while the fetch is open, so an empty map means "no IDL" only once `settled` is true.
+ * A failed fetch also sets `settled`.
  */
 export function useProgramIdlNames(
     programIds: string[],
@@ -38,7 +38,7 @@ export function useProgramIdlNames(
     // Keyed on the whole resolvable set, not per program. In practice resolvable is almost always a
     // single program, so this behaves as a per-program key; the coarser key only forgoes cross-signature
     // reuse for the rare multi-program set, which isn't worth splitting into per-program SWR entries.
-    const { data } = useSWRImmutable(
+    const { data, error } = useSWRImmutable(
         resolvable.length > 0 ? (['idl-instruction-names', cluster, resolvable.join(',')] as const) : false,
         async () => {
             // allSettled, not all: one program's failed IDL fetch shouldn't drop names for the rest of
@@ -80,5 +80,5 @@ export function useProgramIdlNames(
         return resolvers;
     }, [data]);
 
-    return { idlNames, settled: resolvable.length === 0 || data !== undefined };
+    return { idlNames, settled: resolvable.length === 0 || data !== undefined || error !== undefined };
 }
