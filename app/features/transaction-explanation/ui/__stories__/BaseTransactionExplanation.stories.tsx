@@ -35,6 +35,7 @@ export const Ready: Story = {
                     { text: ' for another token', type: 'text' },
                 ],
                 kind: 'swap',
+                note: [{ text: 'A temporary token account held the SOL during the swap.', type: 'text' }],
                 steps: [
                     {
                         instructions: [3, 4],
@@ -59,6 +60,7 @@ export const Failed: Story = {
                 failure: [{ text: 'The pool returned less than the minimum that the signer set.', type: 'text' }],
                 headline: [{ text: 'Tried to swap SOL for a token', type: 'text' }],
                 kind: 'swap',
+                note: null,
                 steps: [],
             },
             status: 'ready',

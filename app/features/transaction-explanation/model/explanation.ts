@@ -1,7 +1,20 @@
-import { array, enums, type Infer, integer, is, literal, nonempty, nullable, object, string, union } from 'superstruct';
+import {
+    array,
+    enums,
+    type Infer,
+    integer,
+    is,
+    literal,
+    nonempty,
+    nullable,
+    object,
+    optional,
+    string,
+    union,
+} from 'superstruct';
 
 /** Changes with every edit of the prompt, so the CDN serves no answer of an earlier prompt. */
-export const PROMPT_VERSION = '1';
+export const PROMPT_VERSION = '2';
 
 /** The model id, or `undefined` when the feature is off. */
 export function getExplanationModel(): string | undefined {
@@ -26,8 +39,12 @@ type ModelSegment = Infer<typeof ModelSegmentStruct>;
 
 const ModelExplanationStruct = object({
     failure: nullable(nonempty(array(ModelSegmentStruct))),
+
     headline: nonempty(array(ModelSegmentStruct)),
+
     kind: enums(KINDS),
+    // A model can leave the field out when it has nothing to add.
+    note: optional(nullable(array(ModelSegmentStruct))),
     steps: array(object({ instructions: array(integer()), segments: array(ModelSegmentStruct) })),
 });
 
@@ -45,8 +62,12 @@ export type Segment = Infer<typeof SegmentStruct>;
 
 const ExplanationStruct = object({
     failure: nullable(array(SegmentStruct)),
+
     headline: array(SegmentStruct),
+
     kind: enums(KINDS),
+    /** One sentence about the setup instructions, such as a nonce advance. `null` when there is none. */
+    note: nullable(array(SegmentStruct)),
     steps: array(object({ instructions: array(integer()), segments: array(SegmentStruct) })),
 });
 export type Explanation = Infer<typeof ExplanationStruct>;
@@ -87,7 +108,8 @@ export function parseExplanation(output: unknown, context: ParseContext): Parsed
         return rejected('instruction');
     }
 
-    const sentences = [output.headline, output.failure ?? [], ...output.steps.map(step => step.segments)];
+    const note = output.note && !isBlank(output.note) ? output.note : undefined;
+    const sentences = [output.headline, output.failure ?? [], note ?? [], ...output.steps.map(step => step.segments)];
     if (sentences.flat().some(segment => !toSegment(segment, context))) return rejected('index');
     for (const text of sentences.flatMap(toTextRuns)) {
         const rejectCase = findRejectCase(text, context);
@@ -99,8 +121,12 @@ export function parseExplanation(output: unknown, context: ParseContext): Parsed
     return {
         explanation: {
             failure: output.failure && toSegments(output.failure),
+
             headline: toSegments(output.headline),
+
             kind: output.kind,
+            // eslint-disable-next-line unicorn/no-null -- the response is JSON, which has no undefined
+            note: note ? toSegments(note) : null,
             steps: output.steps.map(step => ({
                 instructions: [...new Set(step.instructions)],
                 segments: toSegments(step.segments),

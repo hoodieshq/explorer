@@ -3,7 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchExplanation } from '../fetch-explanation';
 
 const SIGNATURE = '5DUyKAoiJK1teBs1d3UGX2W1q3TdoUndiV2s5SEoTmdDbKdQ3C3QDT2g4UKEubUpG7foypAmZoXPXKdooPrWnhoB';
-const EXPLANATION = { failure: null, headline: [{ text: 'Paid a fee', type: 'text' }], kind: 'other', steps: [] };
+const EXPLANATION = {
+    failure: null,
+    headline: [{ text: 'Paid a fee', type: 'text' }],
+    kind: 'other',
+    note: null,
+    steps: [],
+};
 const fetchMock = vi.fn();
 
 describe('fetchExplanation', () => {
@@ -21,7 +27,7 @@ describe('fetchExplanation', () => {
             status: 'ready',
         });
         expect(fetchMock).toHaveBeenCalledWith(
-            `/api/transaction-explanation/1-deepseek-chat/mainnet-beta/${SIGNATURE}`,
+            `/api/transaction-explanation/2-deepseek-chat/mainnet-beta/${SIGNATURE}`,
         );
     });
 

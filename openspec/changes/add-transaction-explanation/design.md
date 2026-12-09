@@ -152,30 +152,31 @@ development   deepseek-chat      https://api.deepseek.com
 ```ts
 // The lists the server puts in the prompt, next to the inspector payload.
 type Accounts = string[]; // every account key of the transaction, lookup-table accounts included
-type Amount = { asset: 'sol'; amount: string } | { asset: 'token'; amount: string; mint: string }; // a UI amount
+type Amount = { asset: "sol"; amount: string } | { asset: "token"; amount: string; mint: string }; // a UI amount
 type Amounts = Amount[]; // each balance change, and each token amount the inspector formats as a UI amount
 
 // The model returns an explanation of ModelSegment.
 type ModelSegment =
-    | { type: 'text'; text: string }
-    | { type: 'account'; index: number } // into Accounts
-    | { type: 'amount'; index: number }; // into Amounts
+    | { type: "text"; text: string }
+    | { type: "account"; index: number } // into Accounts
+    | { type: "amount"; index: number }; // into Amounts
 
 // The browser receives Explanation<Segment>. Only parseExplanation builds it.
 type Segment =
-    | { type: 'text'; text: string } // rendered as plain text, never as markdown or HTML
-    | { type: 'address'; address: string }
-    | { type: 'amount'; amount: Amount };
+    | { type: "text"; text: string } // rendered as plain text, never as markdown or HTML
+    | { type: "address"; address: string }
+    | { type: "amount"; amount: Amount };
 
 type Explanation<S> = {
-    kind: 'swap' | 'transfer' | 'stake' | 'vote' | 'mint' | 'deploy' | 'other'; // selects the icon
+    kind: "swap" | "transfer" | "stake" | "vote" | "mint" | "deploy" | "other"; // selects the title of the card
     headline: S[];
-    steps: { segments: S[]; instructions: number[] }[];
+    steps: { segments: S[]; instructions: number[] }[]; // only instructions that move value or change an account
+    note: S[] | null; // one sentence about setup, such as a nonce advance
     failure: S[] | null;
 };
 ```
 
-Each segment has a `type` tag and no field is optional, because the strict structured-output modes of the providers do not all accept an untagged union or an optional field.
+Each segment has a `type` tag and no field is optional, because the strict structured-output modes of the providers do not all accept an untagged union or an optional field. The parser reads a missing `note` as `null`, so an answer without the field is not rejected.
 
 Native SOL is its own `asset`, because it has no mint. With the wrapped SOL mint, the card would label native SOL as WSOL.
 
@@ -192,10 +193,10 @@ The route logs each rejected answer with the case that rejected it. No retry run
 
 ```ts
 type ExplanationResponse =
-    | { status: 'ok'; explanation: Explanation<Segment> }
-    | { status: 'rejected' }
-    | { status: 'too-large' }
-    | { status: 'paused' };
+    | { status: "ok"; explanation: Explanation<Segment> }
+    | { status: "rejected" }
+    | { status: "too-large" }
+    | { status: "paused" };
 ```
 
 The CDN holds a rejected answer for one hour, so repeated clicks on one transaction make one model call per hour. The hour ends because a second model call can return a valid answer.

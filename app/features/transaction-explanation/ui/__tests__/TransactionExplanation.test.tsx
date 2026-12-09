@@ -62,6 +62,7 @@ describe('TransactionExplanation', () => {
                 failure: null,
                 headline: [{ text: MARKUP, type: 'text' }],
                 kind: 'swap',
+                note: null,
                 steps: [{ instructions: [2], segments: [{ text: 'Sold the token', type: 'text' }] }],
             },
             status: 'ok',

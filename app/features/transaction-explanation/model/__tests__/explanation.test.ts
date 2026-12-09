@@ -56,6 +56,7 @@ describe('parseExplanation', () => {
                     { amount: { amount: '270.363287', asset: 'token', mint: MINT }, type: 'amount' },
                 ],
                 kind: 'swap',
+                note: null,
                 steps: [
                     {
                         instructions: [2, 3],
@@ -133,6 +134,28 @@ describe('parseExplanation', () => {
         });
         expect(parseExplanation(output({ failure: [] }), { ...CONTEXT, failed: true })).toEqual({
             rejectCase: 'struct',
+            status: 'rejected',
+        });
+    });
+
+    it('should hold the note as segments, and hold no note for a blank or absent one', () => {
+        const note = [
+            { text: 'Advanced the nonce of ', type: 'text' },
+            { index: 0, type: 'account' },
+        ];
+
+        expect(parseExplanation(output({ note }), CONTEXT)).toMatchObject({
+            explanation: { note: [note[0], { address: CONTEXT.accounts[0], type: 'address' }] },
+        });
+        expect(parseExplanation(output({ note: [{ text: ' ', type: 'text' }] }), CONTEXT)).toMatchObject({
+            explanation: { note: null },
+        });
+        expect(parseExplanation(output(), CONTEXT)).toMatchObject({ explanation: { note: null } });
+    });
+
+    it('should reject a note that states an amount as text', () => {
+        expect(parseExplanation(output({ note: [{ text: 'Paid 0.5 SOL of rent', type: 'text' }] }), CONTEXT)).toEqual({
+            rejectCase: 'number',
             status: 'rejected',
         });
     });

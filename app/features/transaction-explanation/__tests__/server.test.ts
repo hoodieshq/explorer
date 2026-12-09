@@ -96,6 +96,7 @@ describe('explainTransaction', () => {
                         { amount: { amount: '0.000005', asset: 'sol' }, type: 'amount' },
                     ],
                     kind: 'other',
+                    note: null,
                     steps: [],
                 },
                 status: 'ok',
@@ -219,6 +220,6 @@ describe('PROMPT', () => {
     it('should change PROMPT_VERSION with every edit of the prompt', () => {
         const hash = createHash('sha256').update(PROMPT).digest('hex').slice(0, 12);
 
-        expect({ hash, version: PROMPT_VERSION }).toEqual({ hash: '433d98407720', version: '1' });
+        expect({ hash, version: PROMPT_VERSION }).toEqual({ hash: 'e8524833c00f', version: '2' });
     });
 });

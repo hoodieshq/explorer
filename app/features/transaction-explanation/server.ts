@@ -39,13 +39,17 @@ type Answer = {
     "kind": "swap" | "transfer" | "stake" | "vote" | "mint" | "deploy" | "other";
     "headline": Segment[];
     "steps": { "segments": Segment[]; "instructions": number[] }[];
+    "note": Segment[] | null;
     "failure": Segment[] | null;
 };
 
 Rules:
-- "headline" is one sentence that says what the signer did, from the signer's balance changes when there are any.
-- "steps" has at most six entries. Each entry is one short sentence and the instruction numbers it describes.
-- For a transaction with status "failed", "headline" says what the signer tried, and "failure" says why it failed, from "error" and "logs". For any other status "failure" is null.
+- "headline" is one sentence that says what the transaction did for its sender, from the balance changes when there are any. Name the sender with an "account" segment, not as "the signer" or "you".
+- "steps" lists what the transaction did, in the order of the instructions. It has at most six entries. Each entry is one short sentence and the instruction numbers it describes.
+- A step starts with the action in the past tense, such as "Sent", "Swapped" or "Created". Name the program only when the reader needs it, after the action.
+- Write a step only for an instruction that moves SOL or tokens, or that creates, closes or changes an account the reader cares about. Write no step for a Compute Budget instruction.
+- "note" is one sentence about setup that a reader may want to know, such as a nonce advance or a temporary account. It is null when there is no such setup. Do not mention the compute budget or the fee settings in it.
+- For a transaction with status "failed", "headline" says what the sender tried, and "failure" says why it failed, from "error" and "logs". For any other status "failure" is null.
 - Name an account or an amount only with an "account" or "amount" segment. A reader sees the address or the number and its token in place of the segment, so do not write a token name next to an "amount" segment.
 - Never write "@a<n>", "@m<n>", "@unknown", an address, or the size of an amount in a "text" segment.
 - A "text" segment holds no number with a decimal point and no number of four or more digits. It may hold a small count, a name from "labels", and the custom error code from "error".

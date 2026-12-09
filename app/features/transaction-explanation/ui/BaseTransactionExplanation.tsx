@@ -107,8 +107,18 @@ function ExplainButton({ label, disabled, onClick }: { label: string; disabled?:
     );
 }
 
+const KIND_TITLE: Record<Explanation['kind'], string> = {
+    deploy: 'Program deploy',
+    mint: 'Mint',
+    other: 'Transaction',
+    stake: 'Stake',
+    swap: 'Swap',
+    transfer: 'Transfer',
+    vote: 'Vote',
+};
+
 function ExplanationText({
-    explanation: { failure, headline, steps },
+    explanation,
     vote,
     onVote,
 }: {
@@ -116,11 +126,17 @@ function ExplanationText({
     vote: Vote | undefined;
     onVote: (vote: Vote) => void;
 }) {
+    const { failure, headline, note, steps } = explanation;
     return (
         <>
-            <p className="m-0 text-base text-white">
-                <Segments segments={headline} />
-            </p>
+            <div>
+                <div className="text-xs font-semibold uppercase tracking-wide text-outer-space-300">
+                    {KIND_TITLE[explanation.kind]}
+                </div>
+                <p className="m-0 text-base text-white">
+                    <Segments segments={headline} />
+                </p>
+            </div>
             {failure && (
                 <p className="m-0 text-red-400">
                     <Segments segments={failure} />
@@ -144,6 +160,11 @@ function ExplanationText({
                         </li>
                     ))}
                 </ul>
+            )}
+            {note && (
+                <p className="m-0 text-sm text-outer-space-300">
+                    <Segments segments={note} />
+                </p>
             )}
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-outer-space-300">
                 <span>AI-generated from on-chain data. Check it against the details below.</span>
@@ -186,7 +207,7 @@ function Segments({ segments }: { segments: Segment[] }) {
         const { amount } = segment;
         return (
             <span key={index}>
-                {amount.amount}{' '}
+                <strong className="font-semibold text-white">{amount.amount}</strong>{' '}
                 {amount.asset === 'sol' ? 'SOL' : <InlineAddress address={amount.mint} fetchTokenLabelInfo />}
             </span>
         );
