@@ -14,10 +14,10 @@ import { buildProgramIdlNames, type InstructionNameResolver, type ProgramIdlName
 export type { InstructionNameResolver, ProgramIdlNames };
 
 /**
- * Per-program names built from each program's IDL: a display name plus an instruction-name resolver
- * (matched by discriminator, no Borsh decode). One SWR entry covers the whole set so the caller can
- * resolve names without any per-row data hooks — the list/line components stay pure. Builtins and
- * custom/localhost clusters resolve to nothing.
+ * Per-program names built from each program's IDL: a display name, an instruction-name resolver
+ * (matched by discriminator, no Borsh decode) and an error-name resolver. One SWR entry covers the whole
+ * set so the caller can resolve names without any per-row data hooks — the list/line components stay
+ * pure. Builtins and custom/localhost clusters resolve to nothing.
  *
  * The map is empty while the fetch is open, so an empty map means "no IDL" only once `settled` is true.
  * A failed fetch also sets `settled`.

@@ -44,8 +44,9 @@ export type ProgramIdlNames = {
 // ---------------------------------------------------------------------------
 
 /**
- * Build a program's IDL-derived names — display name and instruction-name resolver — from its IDLs in
- * preference order (program-metadata beats Anchor). Returns undefined when no IDL yields either.
+ * Build a program's IDL-derived names (display name, instruction-name resolver and error-name resolver)
+ * from its IDLs in preference order (program-metadata beats Anchor). Returns undefined when no IDL yields
+ * any of them.
  */
 export function buildProgramIdlNames(
     idls: readonly (SupportedIdl | undefined)[],
