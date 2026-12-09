@@ -5,6 +5,8 @@ import type { PublicKey } from '@solana/web3.js';
 import { parseInstructionError, type SupportedTransactionError } from '@utils/program-err';
 import { BigNumber } from 'bignumber.js';
 
+import { toSafeUint } from '@/app/shared/lib/bigint-to-number';
+
 import { generateTokenBalanceRows } from '../ui/TokenBalancesCard';
 
 export type TransactionOutcome =
@@ -142,8 +144,9 @@ function getErrorAccount(
     transactionWithMeta: TransactionWithMeta | undefined,
 ): ErrorAccount | undefined {
     if (detail === null || typeof detail !== 'object' || !('account_index' in detail)) return undefined;
+    const index = toSafeUint(detail.account_index);
+    if (index === undefined) return undefined;
 
-    const index = Number(detail.account_index);
     const address = transactionWithMeta?.transaction.message.accountKeys.at(index)?.pubkey;
     return address ? { address, kind: 'address' } : { index, kind: 'index' };
 }

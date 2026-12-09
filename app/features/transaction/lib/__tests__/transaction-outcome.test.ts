@@ -95,6 +95,17 @@ describe('getTransactionOutcome', () => {
             });
         });
 
+        it('should hold no account when the account index is not an unsigned integer', () => {
+            expect(causeOf({ err: { InsufficientFundsForRent: { account_index: null } } })).toEqual({
+                account: undefined,
+                kind: 'transaction-error',
+                name: 'InsufficientFundsForRent',
+            });
+            expect(causeOf({ err: { InsufficientFundsForRent: { account_index: -1 } } })).toMatchObject({
+                account: undefined,
+            });
+        });
+
         it('should state the error name of a built-in instruction error that has no message', () => {
             const cause = causeOf({ err: { InstructionError: [0, 'BuiltinProgramsMustConsumeComputeUnits'] } });
 
