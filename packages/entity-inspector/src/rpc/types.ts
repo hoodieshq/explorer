@@ -1,4 +1,5 @@
 // Wire shapes as delivered by the JSON-RPC — probe envelopes and the compiled-message primitives they embed.
+import type { TokenBalanceEntry } from '@explorer/utils';
 import type { Commitment } from '@solana/kit';
 
 export type AccountProbeEnvelope = {
@@ -38,6 +39,10 @@ export type TransactionProbeEnvelope = {
         computeUnitsConsumed?: number | bigint | null;
         logMessages?: readonly string[] | null;
         innerInstructions?: readonly CompiledInnerInstruction[] | null;
+        preBalances?: readonly (number | bigint)[] | null;
+        postBalances?: readonly (number | bigint)[] | null;
+        preTokenBalances?: readonly TokenBalanceEntry[] | null;
+        postTokenBalances?: readonly TokenBalanceEntry[] | null;
         loadedAddresses?: {
             readonly writable: readonly string[];
             readonly readonly: readonly string[];
