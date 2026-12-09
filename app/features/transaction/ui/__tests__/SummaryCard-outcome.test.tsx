@@ -55,6 +55,12 @@ describe('SummaryCard outcome row', () => {
         expect((await findRow('Status')).textContent).toBe('StatusError');
     });
 
+    it('should state the error from the status alone while the details fetch is open', async () => {
+        renderSummary({ parsed: { status: FetchStatus.Fetching }, status: MOCK_FAILED_STATUS });
+
+        expect(await findRow('Outcome')).toHaveTextContent('Failed at #1: generic instruction error');
+    });
+
     it('should render no Outcome row for a successful transaction while the details fetch is open', async () => {
         renderSummary({ parsed: { status: FetchStatus.Fetching } });
 
