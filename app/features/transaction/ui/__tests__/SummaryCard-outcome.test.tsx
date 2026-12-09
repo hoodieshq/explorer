@@ -233,6 +233,33 @@ describe('SummaryCard outcome row', () => {
             expect(await findRow('Outcome')).toHaveTextContent('InvalidTick');
         });
 
+        it('should send the class of the custom code when the IDL fetch fails', async () => {
+            mocks.fetch.mockResolvedValue({ ok: false, status: 502 });
+            const err = { InstructionError: [0, { Custom: 6001 }] };
+            renderSummary({
+                parsed: transaction({
+                    accountKeys: [
+                        ...BASE_TX.transaction.message.accountKeys,
+                        { pubkey: UNNAMED_PROGRAM, signer: false },
+                    ],
+                    err,
+                    instructions: [UNNAMED_INSTRUCTION],
+                    logMessages: [
+                        `Program ${UNNAMED_PROGRAM.toBase58()} invoke [1]`,
+                        `Program ${UNNAMED_PROGRAM.toBase58()} failed: custom program error: 0x1771`,
+                    ],
+                }),
+                status: mockTransactionStatus({ err }),
+            });
+
+            await waitFor(() => expect(mocks.gtag).toHaveBeenCalledTimes(1));
+            expect(mocks.gtag).toHaveBeenCalledWith(
+                'event',
+                'tx_outcome_viewed',
+                expect.objectContaining({ outcome_class: 'program-error-code' }),
+            );
+        });
+
         it('should wait for the IDL names of the instructions, then send the class of the named call', async () => {
             const respondFor = deferIdlResponses();
             renderSummary({
