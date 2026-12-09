@@ -101,7 +101,11 @@ export function buildModelInput(
     };
 
     const inputs = [{ ...withoutLogs, logs }, withoutLogs].map(value =>
-        JSON.stringify({ ...value, amounts: amounts.map(toAmountText), labels: Object.fromEntries(labels) }),
+        JSON.stringify(
+            { ...value, amounts: amounts.map(toAmountText), labels: Object.fromEntries(labels) },
+            // The RPC client decodes a large integer field as a bigint, and JSON has no bigint.
+            (_key, field: unknown) => (typeof field === 'bigint' ? field.toString() : field),
+        ),
     );
     return { context, input: inputs.find(input => new TextEncoder().encode(input).length <= maxBytes) };
 }

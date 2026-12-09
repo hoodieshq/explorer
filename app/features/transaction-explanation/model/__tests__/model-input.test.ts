@@ -99,6 +99,16 @@ describe('buildModelInput', () => {
         expect(context).toMatchObject({ failed: false, instructionCount: 2, labels: ['Token Program'] });
     });
 
+    it('should serialize an instruction field that the RPC client decodes as a bigint', () => {
+        const transaction = inspected();
+        const [transfer] = transaction.payload.entity.instructions;
+        if (transfer?.decoded) transfer.decoded.info = { lamports: 5_000_000_000n };
+
+        const { input } = buildModelInput(transaction, OPTIONS);
+
+        expect(JSON.parse(input ?? '')).toMatchObject({ instructions: [{ info: { lamports: '5000000000' } }, {}] });
+    });
+
     it('should hold the byte length of a memo and not its text, in the instruction and in the logs', () => {
         const { input } = buildModelInput(
             inspected([
