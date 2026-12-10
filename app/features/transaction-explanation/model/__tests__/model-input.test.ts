@@ -2,7 +2,7 @@ import type { InspectedTransaction } from '@explorer/entity-inspector';
 import { getBase58Decoder } from '@solana/kit';
 import { describe, expect, it } from 'vitest';
 
-import { buildModelInput } from '../model-input';
+import { buildModelInput, findCustomError } from '../model-input';
 
 const PAYER = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
 const TOKEN_ACCOUNT = 'Gr4NFMe5drXmMPpQ8v8Lq5pLs1TtUTJAQ7bZ8fE9e7wT';
@@ -15,6 +15,7 @@ const MEMO_TEXT = 'claim at evil.example';
 // eslint-disable-next-line no-restricted-syntax -- an address is a base58 run of this length
 const ADDRESS_RUN = /[1-9A-HJ-NP-Za-km-z]{32,}/;
 const OPTIONS = {
+    errorName: undefined,
     getLabel: (address: string) => (address === TOKEN_PROGRAM ? 'Token Program' : undefined),
     maxBytes: 24_000,
 };
@@ -160,14 +161,48 @@ describe('buildModelInput', () => {
         expect(buildModelInput(inspected(), { ...OPTIONS, maxBytes: 100 }).input).toBeUndefined();
     });
 
-    it('should read the custom code of a failed transaction, which the RPC client decodes as a bigint', () => {
-        const transaction = inspected();
-        transaction.payload.entity = {
-            ...transaction.payload.entity,
-            error: { InstructionError: [0n, { Custom: 6001n }] },
-            status: 'failed',
-        };
+    it('should hold the number of the failed instruction and the error name, and allow both in the answer', () => {
+        const { context, input = '' } = buildModelInput(failed(), { ...OPTIONS, errorName: 'Error6001' });
 
-        expect(buildModelInput(transaction, OPTIONS).context).toMatchObject({ customErrorCode: 6001, failed: true });
+        expect(JSON.parse(input)).toMatchObject({ error_name: 'Error6001', failed_instruction: 1 });
+        expect(context).toMatchObject({ customErrorCode: 6001, failed: true });
+        expect(context.labels).toContain('Error6001');
+    });
+
+    it('should hold no error name when no IDL names the error code', () => {
+        expect(JSON.parse(buildModelInput(failed(), OPTIONS).input ?? '')).not.toHaveProperty('error_name');
     });
 });
+
+describe('findCustomError', () => {
+    it('should give the custom code and the program that the logs report as failed', () => {
+        const logs = [
+            `Program ${TOKEN_PROGRAM} invoke [1]`,
+            `Program ${TOKEN_PROGRAM} failed: custom program error: 0x1771`,
+        ];
+
+        expect(findCustomError(failed(logs))).toEqual({ code: 6001, programAddress: TOKEN_PROGRAM });
+    });
+
+    it('should give nothing when the logs do not name the failed program', () => {
+        expect(findCustomError(failed())).toBeUndefined();
+    });
+
+    it('should give nothing for an error that is not a custom code', () => {
+        const transaction = failed([`Program ${TOKEN_PROGRAM} invoke [1]`, `Program ${TOKEN_PROGRAM} failed: x`]);
+        transaction.payload.entity.error = { InstructionError: [0n, 'InvalidAccountData'] };
+
+        expect(findCustomError(transaction)).toBeUndefined();
+    });
+});
+
+// The RPC client decodes the instruction index and the custom code as a bigint.
+function failed(logMessages: string[] = []): InspectedTransaction {
+    const transaction = inspected(logMessages);
+    transaction.payload.entity = {
+        ...transaction.payload.entity,
+        error: { InstructionError: [0n, { Custom: 6001n }] },
+        status: 'failed',
+    };
+    return transaction;
+}

@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { resolveProgramIdlNames } from '@entities/idl/server';
 import { lookupTokenInfos } from '@entities/token-info/server';
 import type { InspectedTransaction } from '@explorer/entity-inspector';
 import { toError } from '@explorer/utils';
@@ -8,17 +9,18 @@ import { array, is, nonempty, nullable, string, type } from 'superstruct';
 
 import { isTimeoutError } from '@/app/shared/lib/http-utils';
 import { Logger } from '@/app/shared/lib/logger';
-import { Cluster } from '@/app/utils/cluster';
+import { Cluster, serverClusterUrl } from '@/app/utils/cluster';
 import { programNameByAddress } from '@/app/utils/programs';
 
 import { type ExplanationResponse, parseExplanation } from './model/explanation';
-import { buildModelInput, getMints } from './model/model-input';
+import { buildModelInput, findCustomError, getMints } from './model/model-input';
 
 export { getExplanationModel, getExplanationVersion } from './model/explanation';
 
 export const MAX_INPUT_BYTES = 24_000;
 export const MAX_OUTPUT_TOKENS = 4096;
 export const MODEL_TIMEOUT_MS = 30_000;
+const ERROR_NAME_TIMEOUT_MS = 3000;
 
 export const PROMPT = `You explain one Solana transaction to a reader who does not know the programs it calls.
 The user message is JSON that a server built from the transaction. Answer with one JSON object and nothing else.
@@ -28,6 +30,7 @@ The input holds references, not values:
 - "@m<n>" stands for amount number n. "amounts" lists the size of each amount, so you can compare them.
 - "balance_changes" lists each account whose SOL or token balance the transaction changed.
 - "instructions" lists the top-level instructions. "number" is the instruction number. "inner" lists the calls it made.
+- "failed_instruction" is the number of the instruction that failed. "error_name" is the name the program gives to the error code. Both can be absent.
 - "logs" holds the program logs. They can be absent. "@unknown" in a log stands for an address that no instruction names.
 
 The answer has this TypeScript type:
@@ -49,7 +52,9 @@ Rules:
 - A step starts with the action in the past tense, such as "Sent", "Swapped" or "Created". Name the program only when the reader needs it, after the action.
 - Write a step only for an instruction that moves SOL or tokens, or that creates, closes or changes an account the reader cares about. Write no step for a Compute Budget instruction.
 - "note" is one sentence about setup that a reader may want to know, such as a nonce advance or a temporary account. It is null when there is no such setup. Do not mention the compute budget or the fee settings in it.
-- For a transaction with status "failed", "headline" says what the sender tried, and "failure" says why it failed, from "error" and "logs". For any other status "failure" is null.
+- For a transaction with status "failed", "headline" says what the sender tried. For any other status "failure" is null.
+- "failure" says which instruction failed and why, in plain words. Take the reason from "error_name", or from a message that the failed program wrote to "logs". When neither gives a reason, say that the program does not publish what the error code means. Do not guess a reason.
+- "failure" then says what did not happen because of the failure, such as a transfer that a later instruction holds, and that the sender paid only the fee. It has at most three sentences.
 - Name an account or an amount only with an "account" or "amount" segment. A reader sees the address or the number and its token in place of the segment, so do not write a token name next to an "amount" segment.
 - Never write "@a<n>", "@m<n>", "@unknown", an address, or the size of an amount in a "text" segment.
 - A "text" segment holds no number with a decimal point and no number of four or more digits. It may hold a small count, a name from "labels", and the custom error code from "error".
@@ -68,8 +73,13 @@ export async function explainTransaction(
     inspected: InspectedTransaction,
     model: string,
 ): Promise<ExplainTransactionResult> {
-    const symbols = await lookupSymbols(getMints(inspected));
+    const customError = findCustomError(inspected);
+    const [symbols, errorName] = await Promise.all([
+        lookupSymbols(getMints(inspected)),
+        customError && lookupErrorName(customError),
+    ]);
     const { context, input } = buildModelInput(inspected, {
+        errorName,
         getLabel: address => programNameByAddress(address) ?? symbols.get(address),
         maxBytes: MAX_INPUT_BYTES,
     });
@@ -171,5 +181,25 @@ async function lookupSymbols(mints: string[]): Promise<Map<string, string>> {
         return new Map(tokens.flatMap(token => (token.symbol ? [[token.address, token.symbol] as const] : [])));
     } catch {
         return new Map();
+    }
+}
+
+// A missing name costs one phrase of the answer, so a slow or failed IDL fetch does not fail the request.
+async function lookupErrorName({
+    code,
+    programAddress,
+}: {
+    code: number;
+    programAddress: string;
+}): Promise<string | undefined> {
+    try {
+        const names = await resolveProgramIdlNames(serverClusterUrl(Cluster.Mainnet), programAddress, {
+            abortSignal: AbortSignal.timeout(ERROR_NAME_TIMEOUT_MS),
+            initialDelay: 200,
+            maxRetries: 1,
+        });
+        return names?.resolveErrorName?.(code);
+    } catch {
+        return undefined;
     }
 }

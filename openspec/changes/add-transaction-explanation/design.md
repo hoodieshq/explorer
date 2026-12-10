@@ -34,7 +34,7 @@ Ready: the Solscan example; each #n is its real instruction number
 │  AI-generated from on-chain data. Check it against the details below. ⧉ 👍 👎 │
 └──────────────────────────────────────────────────────────────────────────────┘
 
-Failed transaction (illustration): the cause comes first, read from the error and the logs
+Failed transaction (illustration): the cause comes first, read from the IDL error name and the logs
 │ ✕  Swap failed: the pool returned less ANSEM than the minimum set      #6    │
 │    The program logged "ExceededSlippage". Only the fee was charged.          │
 ```
@@ -111,6 +111,8 @@ The sender of a transaction writes its memos, its program logs and the on-chain 
 - The model input holds the byte length of a memo, not its text. The server removes the text from the memo instruction's data, from its decode, and from the memo program's log lines.
 - Token symbols in the model input come from `lookupTokenInfos` only, without its on-chain fallback. A mint that the token list does not carry has no symbol in the model input.
 - Program logs stay in the model input, because the cause of a failed transaction is in them.
+- For a failed transaction the model input holds the number of the failed instruction. For a custom error code it also holds the error name from the IDL of the program that the logs report as failed. The IDL fetch has one retry and a three-second limit. When it gives no name, the model input has none.
+- The prompt takes the cause of a failure from the error name or from a message in the logs. With neither, the failure line says that the program does not publish the meaning of the code, and states no cause. The line then says what did not happen and that the sender paid only the fee.
 - The memo program writes the memo text to a log line. The server removes each `Program log:` line that the memo program writes.
 
 ## Compute units

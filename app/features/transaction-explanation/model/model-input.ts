@@ -1,6 +1,8 @@
+import { findFailedProgramAddress, parseProgramLogs } from '@entities/program-logs';
 import type { BalanceChange, InspectedTransaction, TransactionInstructionEntry } from '@explorer/entity-inspector';
 import { getBase58Encoder, isAddress } from '@solana/kit';
 import { SUPPORTED_MEMO_PROGRAM_ADDRESSES } from '@solana-program/memo';
+import { parseInstructionError } from '@utils/program-err';
 
 import type { Amount, ParseContext } from './explanation';
 
@@ -15,16 +17,30 @@ export function getMints({ balanceChanges }: InspectedTransaction): string[] {
     return [...new Set(balanceChanges.flatMap(change => (change.asset === 'token' ? [change.mint] : [])))];
 }
 
+/** The custom error code of a failed transaction and the program that returned it, when the logs name the program. */
+export function findCustomError({
+    payload: { entity },
+}: InspectedTransaction): { code: number; programAddress: string } | undefined {
+    const cause = parseInstructionError(entity.error)?.cause;
+    const programAddress = findFailedProgramAddress(parseProgramLogs(entity.log_messages ?? []));
+    return cause?.kind === 'custom' && programAddress ? { code: cause.code, programAddress } : undefined;
+}
+
 /**
  * The JSON the model reads, and the lists its references point into. `input` is `undefined` when the
  * transaction is over `maxBytes` even without its logs.
  */
 export function buildModelInput(
     { balanceChanges, payload: { entity } }: InspectedTransaction,
-    { getLabel, maxBytes }: { getLabel: (address: string) => string | undefined; maxBytes: number },
+    {
+        errorName,
+        getLabel,
+        maxBytes,
+    }: { errorName: string | undefined; getLabel: (address: string) => string | undefined; maxBytes: number },
 ): { input: string | undefined; context: ParseContext } {
     const accounts = entity.accounts.map(account => account.address);
     const amounts: Amount[] = [];
+    const instructionError = parseInstructionError(entity.error);
 
     const toAccountReference = (address: string): string => {
         const known = accounts.indexOf(address);
@@ -75,6 +91,8 @@ export function buildModelInput(
                 : { asset: 'SOL' }),
         })),
         error: mapStrings(entity.error, replaceAddresses),
+        ...(errorName ? { error_name: errorName } : {}),
+        ...(instructionError ? { failed_instruction: instructionError.index + 1 } : {}),
         instructions: entity.instructions.map((instruction, index) => ({
             number: index + 1,
             ...toInstruction(instruction),
@@ -94,10 +112,10 @@ export function buildModelInput(
     const context: ParseContext = {
         accounts,
         amounts,
-        customErrorCode: findCustomErrorCode(entity.error),
+        customErrorCode: instructionError?.cause.kind === 'custom' ? instructionError.cause.code : undefined,
         failed: entity.status === 'failed',
         instructionCount: entity.instructions.length,
-        labels: [...labels.values()],
+        labels: [...labels.values(), ...(errorName ? [errorName] : [])],
     };
 
     const inputs = [{ ...withoutLogs, logs }, withoutLogs].map(value =>
@@ -139,19 +157,6 @@ function toModelLogs(logs: readonly string[]): string[] {
         if (line.startsWith('Program data: ')) return false;
         return !insideMemo || !line.startsWith('Program log: ');
     });
-}
-
-function findCustomErrorCode(error: unknown): number | undefined {
-    if (typeof error !== 'object' || error === null) return undefined;
-    // The RPC client decodes the code as a bigint.
-    if ('Custom' in error && (typeof error.Custom === 'number' || typeof error.Custom === 'bigint')) {
-        return Number(error.Custom);
-    }
-    for (const value of Object.values(error)) {
-        const code = findCustomErrorCode(value);
-        if (code !== undefined) return code;
-    }
-    return undefined;
 }
 
 function mapStrings(value: unknown, map: (text: string) => string): unknown {

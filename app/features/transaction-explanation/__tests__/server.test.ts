@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import { resolveProgramIdlNames } from '@entities/idl/server';
 import { lookupTokenInfos } from '@entities/token-info/server';
 import type { InspectedTransaction } from '@explorer/entity-inspector';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +9,7 @@ import { PROMPT_VERSION } from '../model/explanation';
 import { explainTransaction, MAX_OUTPUT_TOKENS, PROMPT } from '../server';
 
 vi.mock('server-only', () => ({}));
+vi.mock('@entities/idl/server', () => ({ resolveProgramIdlNames: vi.fn() }));
 vi.mock('@entities/token-info/server', () => ({
     lookupTokenInfos: vi.fn(async () => ({ kind: 'resolved', tokens: [] })),
 }));
@@ -61,6 +63,23 @@ function inspected(logMessages: string[] = []): InspectedTransaction {
             },
         },
     };
+}
+
+function failedWithCustomError(): InspectedTransaction {
+    const transaction = inspected([
+        `Program ${PROGRAM} invoke [1]`,
+        `Program ${PROGRAM} failed: custom program error: 0x1771`,
+    ]);
+    transaction.payload.entity = {
+        ...transaction.payload.entity,
+        error: { InstructionError: [0n, { Custom: 6001n }] },
+        status: 'failed',
+    };
+    return transaction;
+}
+
+function readModelInput(): unknown {
+    return JSON.parse(JSON.parse(fetchMock.mock.calls[0]?.[1].body).messages[1].content);
 }
 
 function completion(content: unknown, status = 200): Response {
@@ -181,6 +200,30 @@ describe('explainTransaction', () => {
         expect(vi.mocked(lookupTokenInfos).mock.calls[0]?.[0]).not.toHaveProperty('includeOnChainFallback');
     });
 
+    it('should give the model the IDL name of the custom error of the failed program', async () => {
+        vi.mocked(resolveProgramIdlNames).mockResolvedValueOnce({
+            programName: undefined,
+            resolveErrorName: code => (code === 6001 ? 'SlippageExceeded' : undefined),
+            resolveInstructionName: undefined,
+        });
+        fetchMock.mockResolvedValue(completion(JSON.stringify(ANSWER)));
+
+        await explainTransaction(failedWithCustomError(), MODEL);
+
+        expect(vi.mocked(resolveProgramIdlNames).mock.calls[0]?.[1]).toBe(PROGRAM);
+        expect(readModelInput()).toMatchObject({ error_name: 'SlippageExceeded', failed_instruction: 1 });
+    });
+
+    it('should call the model without an error name when the IDL fetch fails', async () => {
+        vi.mocked(resolveProgramIdlNames).mockRejectedValueOnce(new Error('fetch failed'));
+        fetchMock.mockResolvedValue(completion(JSON.stringify(ANSWER)));
+
+        await explainTransaction(failedWithCustomError(), MODEL);
+
+        expect(readModelInput()).not.toHaveProperty('error_name');
+        expect(readModelInput()).toMatchObject({ failed_instruction: 1 });
+    });
+
     it('should report an error when the provider rejects the key', async () => {
         fetchMock.mockResolvedValue(completion('', 401));
 
@@ -220,6 +263,6 @@ describe('PROMPT', () => {
     it('should change PROMPT_VERSION with every edit of the prompt', () => {
         const hash = createHash('sha256').update(PROMPT).digest('hex').slice(0, 12);
 
-        expect({ hash, version: PROMPT_VERSION }).toEqual({ hash: 'e8524833c00f', version: '2' });
+        expect({ hash, version: PROMPT_VERSION }).toEqual({ hash: 'da6027586b1f', version: '3' });
     });
 });
