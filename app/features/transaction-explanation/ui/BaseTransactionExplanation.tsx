@@ -59,7 +59,7 @@ function Content({ state, instructionCount, vote, onExplain, onVote }: Props) {
                     text={
                         state.status === 'waiting'
                             ? 'The Explorer can explain this transaction when it is finalized.'
-                            : 'Explain this transaction in plain English'
+                            : 'Explain this transaction'
                     }
                 >
                     <ExplainButton label="Explain" disabled={state.status === 'waiting'} onClick={onExplain} />

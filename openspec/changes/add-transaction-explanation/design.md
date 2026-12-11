@@ -14,7 +14,7 @@ A card above the Summary card shows one button. The card renders only when all o
 ```
 Before the click
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│ ✦ Explain this transaction in plain English                    [ ✦ Explain ] │
+│ ✦ Explain this transaction                                     [ ✦ Explain ] │
 └──────────────────────────────────────────────────────────────────────────────┘
 ┌ Summary ───────────────────────────────── [Receipt] [Inspect] [⟳] [⤓] ───────┐
 
