@@ -31,7 +31,7 @@ Ready: the Solscan example; each #n is its real instruction number
 │  · Sold the WSOL for 270.363287 ●ANSEM in pool Ays3…N2JR4             #6     │
 │  · Closed the WSOL account to recover its rent                        #7     │
 │                                                                              │
-│  AI-generated from on-chain data. Check it against the details below. ⧉ 👍 👎 │
+│  AI-generated from on-chain data. Check it against the details below. ⧉      │
 └──────────────────────────────────────────────────────────────────────────────┘
 
 Failed transaction (illustration): the cause comes first, read from the IDL error name and the logs
@@ -227,11 +227,9 @@ no retry             the route makes one `fetch` call and never repeats it
 txexp_requested   { signature }            the reader pressed Explain
 txexp_shown       { signature, kind }      the card reached ready
 txexp_failed      { signature, reason }    the card reached unavailable; reason is the card's reason
-txexp_feedback    { signature, vote }      vote is 'up' or 'down'
 ```
 
-- A `txexp_feedback` event with `vote: 'down'` names the signature, so an operator can read the explanation and remove it from the cache by its tag.
-- `kind`, `reason` and `vote` are registered as custom dimensions in the GA4 property. Without the registration the reports do not show them.
+- `kind` and `reason` are registered as custom dimensions in the GA4 property. Without the registration the reports do not show them.
 
 ## Abuse controls
 
@@ -292,7 +290,7 @@ app/features/transaction-explanation/
     api/fetch-explanation.ts                the browser request; maps each response to a card state
     ui/BaseTransactionExplanation.tsx       the five states, with a story
     ui/TransactionExplanation.tsx           fetches on click, sends the GA4 events
-app/shared/lib/analytics/transaction-explanation.ts             the four GA4 events
+app/shared/lib/analytics/transaction-explanation.ts             the three GA4 events
 app/api/transaction-explanation/[version]/[cluster]/[signature]/route.ts
 app/features/transaction/ui/TokenBalancesCard.tsx               generateTokenBalanceRows calls @explorer/utils
 app/tx/[signature]/page-client.tsx         renders the card above SummaryCard

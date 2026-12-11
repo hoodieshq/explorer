@@ -13,15 +13,11 @@ import type { Explanation, Segment } from '../model/explanation';
 export type ExplanationCardState =
     { status: 'idle' } | { status: 'waiting' } | { status: 'loading' } | ExplanationResult;
 
-export type Vote = 'up' | 'down';
-
 type Props = {
     state: ExplanationCardState;
     /** The count of top-level instructions, shown while the model reads them. */
     instructionCount: number | undefined;
-    vote: Vote | undefined;
     onExplain: () => void;
-    onVote: (vote: Vote) => void;
 };
 
 const REASON_TEXT: Record<UnavailableReason, string> = {
@@ -34,23 +30,17 @@ const REASON_TEXT: Record<UnavailableReason, string> = {
     'too-large': 'This transaction is too large to explain.',
 };
 
-export function BaseTransactionExplanation({ state, instructionCount, vote, onExplain, onVote }: Props) {
+export function BaseTransactionExplanation({ state, instructionCount, onExplain }: Props) {
     return (
         <Card ui="dashkit" marginBottom="none">
             <div className="flex flex-col gap-3 p-4" aria-live="polite">
-                <Content
-                    state={state}
-                    instructionCount={instructionCount}
-                    vote={vote}
-                    onExplain={onExplain}
-                    onVote={onVote}
-                />
+                <Content state={state} instructionCount={instructionCount} onExplain={onExplain} />
             </div>
         </Card>
     );
 }
 
-function Content({ state, instructionCount, vote, onExplain, onVote }: Props) {
+function Content({ state, instructionCount, onExplain }: Props) {
     switch (state.status) {
         case 'idle':
         case 'waiting':
@@ -82,7 +72,7 @@ function Content({ state, instructionCount, vote, onExplain, onVote }: Props) {
                 </StatusRow>
             );
         case 'ready':
-            return <ExplanationText explanation={state.explanation} vote={vote} onVote={onVote} />;
+            return <ExplanationText explanation={state.explanation} />;
     }
 }
 
@@ -117,15 +107,7 @@ const KIND_TITLE: Record<Explanation['kind'], string> = {
     vote: 'Vote',
 };
 
-function ExplanationText({
-    explanation,
-    vote,
-    onVote,
-}: {
-    explanation: Explanation;
-    vote: Vote | undefined;
-    onVote: (vote: Vote) => void;
-}) {
+function ExplanationText({ explanation }: { explanation: Explanation }) {
     const { failure, headline, note, steps } = explanation;
     return (
         <>
@@ -166,36 +148,10 @@ function ExplanationText({
                     <Segments segments={note} />
                 </p>
             )}
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-outer-space-300">
-                <span>AI-generated from on-chain data. Check it against the details below.</span>
-                <span className="flex gap-1">
-                    <VoteButton label="Good explanation" pressed={vote === 'up'} onClick={() => onVote('up')}>
-                        👍
-                    </VoteButton>
-                    <VoteButton label="Bad explanation" pressed={vote === 'down'} onClick={() => onVote('down')}>
-                        👎
-                    </VoteButton>
-                </span>
-            </div>
+            <p className="m-0 text-sm text-outer-space-300">
+                AI-generated from on-chain data. Check it against the details below.
+            </p>
         </>
-    );
-}
-
-function VoteButton({
-    label,
-    pressed,
-    onClick,
-    children,
-}: {
-    label: string;
-    pressed: boolean;
-    onClick: () => void;
-    children: ReactNode;
-}) {
-    return (
-        <Button type="button" variant="ghost" size="sm" aria-label={label} aria-pressed={pressed} onClick={onClick}>
-            {children}
-        </Button>
     );
 }
 

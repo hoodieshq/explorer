@@ -4,7 +4,7 @@ import { expect, fn, within } from 'storybook/test';
 import { BaseTransactionExplanation } from '../BaseTransactionExplanation';
 
 const meta: Meta<typeof BaseTransactionExplanation> = {
-    args: { instructionCount: 7, onExplain: fn(), onVote: fn(), vote: undefined },
+    args: { instructionCount: 7, onExplain: fn() },
     component: BaseTransactionExplanation,
     tags: ['autodocs', 'test'],
     title: 'Features/TransactionExplanation/BaseTransactionExplanation',
@@ -49,7 +49,6 @@ export const Ready: Story = {
             },
             status: 'ready',
         },
-        vote: 'up',
     },
 };
 

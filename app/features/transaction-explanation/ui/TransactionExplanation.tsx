@@ -10,7 +10,7 @@ import { transactionExplanationAnalytics } from '@/app/shared/lib/analytics';
 
 import { type ExplanationResult, fetchExplanation } from '../api/fetch-explanation';
 import { getExplanationModel } from '../model/explanation';
-import { BaseTransactionExplanation, type Vote } from './BaseTransactionExplanation';
+import { BaseTransactionExplanation } from './BaseTransactionExplanation';
 
 /** The card that explains a transaction on a click. Mount it with the signature as its `key`. */
 export function TransactionExplanation({ signature }: { signature: string }) {
@@ -18,7 +18,6 @@ export function TransactionExplanation({ signature }: { signature: string }) {
     const info = useTransactionStatus(signature)?.data?.info;
     const transactionWithMeta = useTransactionDetails(signature)?.data?.transactionWithMeta;
     const [request, setRequest] = useState<ExplanationResult | { status: 'loading' }>();
-    const [vote, setVote] = useState<Vote>();
 
     const model = getExplanationModel();
     const version = transactionWithMeta?.version;
@@ -45,12 +44,7 @@ export function TransactionExplanation({ signature }: { signature: string }) {
         <BaseTransactionExplanation
             state={request ?? { status: info?.confirmations === 'max' ? 'idle' : 'waiting' }}
             instructionCount={transactionWithMeta?.transaction.message.instructions.length}
-            vote={vote}
             onExplain={explain}
-            onVote={nextVote => {
-                setVote(nextVote);
-                transactionExplanationAnalytics.trackFeedback(signature, nextVote);
-            }}
         />
     );
 }

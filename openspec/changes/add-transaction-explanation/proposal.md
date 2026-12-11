@@ -94,7 +94,7 @@ Alternatives considered:
 - The CDN caches each answer by version, cluster and signature.
 - The firewall denies a request that is not same-origin, limits requests per IP, and keeps Bot Filter on the route. The route refuses a request that BotID does not verify.
 - Each provider key has a spend limit. Past it the card shows that explanations are paused.
-- The card sends four GA4 events: requested, shown, failed and feedback.
+- The card sends three GA4 events: requested, shown and failed.
 - An eval workflow calls the real model on a fixed set of transactions, in `solana-foundation/explorer` only.
 - `NEXT_PUBLIC_TRANSACTION_EXPLANATION_MODEL` holds the model id and turns the feature on. The card renders on mainnet only, when `NEXT_PUBLIC_BOTID_ENABLED` is on, and for a transaction version the inspector can read.
 
@@ -140,4 +140,3 @@ Open questions:
 - **Cache across deployments:** unverified whether the CDN keeps a cached function response after a new deployment. Two requests to one URL with a deployment between them settle it. On a miss, the route stores each answer in Runtime Cache.
 - **BotID:** unverified whether `/api/*` in `botIdProtectedRoutes` matches the route's path, whether a second `checkBotId()` call in one request returns the same result, and which level to use, Basic or Deep Analysis. One request on a preview deployment settles the first two.
 - **Provider errors:** unverified which error each provider returns past its spend limit, at its rate limit, and for a refusal. The route must tell the three apart.
-- **Feedback report:** unverified whether a GA4 standard report shows the signature of each 👎 vote.

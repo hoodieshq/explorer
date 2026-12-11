@@ -234,7 +234,7 @@ The card SHALL read the status code before the body, and SHALL parse a `200` bod
 
 ### Requirement: The card SHALL send its events to GA4
 
-The card SHALL send `txexp_requested` on a press of Explain, `txexp_shown` with the `kind` when it reaches ready, `txexp_failed` with the reason when it reaches unavailable, and `txexp_feedback` with the vote on a press of 👍 or 👎. Each event SHALL carry the signature.
+The card SHALL send `txexp_requested` on a press of Explain, `txexp_shown` with the `kind` when it reaches ready, and `txexp_failed` with the reason when it reaches unavailable. Each event SHALL carry the signature.
 
 #### Scenario: Cached rejected answer
 

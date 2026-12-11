@@ -77,11 +77,6 @@ describe('TransactionExplanation', () => {
             ['event', 'txexp_requested', { signature: SIGNATURE }],
             ['event', 'txexp_shown', { kind: 'swap', signature: SIGNATURE }],
         ]);
-
-        await userEvent.click(screen.getByRole('button', { name: 'Bad explanation' }));
-
-        expect(mocks.gtag).toHaveBeenLastCalledWith('event', 'txexp_feedback', { signature: SIGNATURE, vote: 'down' });
-        expect(screen.getByRole('button', { name: 'Bad explanation' })).toHaveAttribute('aria-pressed', 'true');
     });
 
     it('should show the reason of a rejected answer and send it with the signature', async () => {
