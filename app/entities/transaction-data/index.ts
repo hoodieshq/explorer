@@ -7,6 +7,7 @@ export { getProgramName, UNKNOWN_PROGRAM_NAME } from './lib/get-program-name';
 export {
     getCompiledInstructionSummaries,
     getInstructionSummaries,
+    isComputeBudget,
     resolveNamesFromData,
 } from './lib/instruction-summary';
 export { mergeTransactionMap } from './lib/merge-transaction-map';

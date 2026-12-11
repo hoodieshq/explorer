@@ -1,6 +1,6 @@
 'use client';
 
-import { useProgramIdlNames } from '@entities/idl/@x/transaction-data';
+import { type ProgramIdlNames, useProgramIdlNames } from '@entities/idl/@x/transaction-data';
 import { useCluster } from '@providers/cluster';
 import { useMemo } from 'react';
 
@@ -9,29 +9,35 @@ import { applyNameSources, applyNameSourcesToSummaries } from '../lib/name-sourc
 import type { InstructionNameLookup, InstructionSummary, NamedInstruction } from '../lib/types';
 import type { TransactionWithMeta } from './types';
 
-export function useTransactionInstructionNames(
-    transactionWithMeta: TransactionWithMeta | null | undefined,
-): NamedInstruction[] {
+export function useTransactionInstructionNames(transactionWithMeta: TransactionWithMeta | null | undefined): {
+    instructions: NamedInstruction[];
+    idlNamesSettled: boolean;
+} {
     const rows = useMemo(
         () => transactionWithMeta?.transaction.message.instructions.map(toNamedInstruction) ?? [],
         [transactionWithMeta],
     );
+    const { idlNames, settled } = useIdlNames(rows);
+    const instructions = useMemo(() => applyNameSourcesToInstructions(rows, idlNames), [rows, idlNames]);
 
-    return useResolvedInstructionNames(rows);
+    return { idlNamesSettled: settled, instructions };
 }
 
 export function useResolvedInstructionNames(instructions: readonly NamedInstruction[]): NamedInstruction[] {
-    const idlNames = useIdlNames(instructions);
+    const { idlNames } = useIdlNames(instructions);
 
-    return useMemo(
-        () =>
-            instructions.map(row => ({
-                ...applyNameSources(row, idlNames),
-                data: row.data,
-                programId: row.programId,
-            })),
-        [instructions, idlNames],
-    );
+    return useMemo(() => applyNameSourcesToInstructions(instructions, idlNames), [instructions, idlNames]);
+}
+
+function applyNameSourcesToInstructions(
+    instructions: readonly NamedInstruction[],
+    idlNames: Map<string, ProgramIdlNames>,
+): NamedInstruction[] {
+    return instructions.map(row => ({
+        ...applyNameSources(row, idlNames),
+        data: row.data,
+        programId: row.programId,
+    }));
 }
 
 /**
@@ -42,7 +48,7 @@ export function useResolvedInstructionNames(instructions: readonly NamedInstruct
 export function useResolvedSummaryNames(
     summaries: readonly InstructionSummary[] | undefined,
 ): readonly InstructionSummary[] | undefined {
-    const idlNames = useIdlNames(summaries ?? NO_ROWS);
+    const { idlNames } = useIdlNames(summaries ?? NO_ROWS);
 
     return useMemo(
         () => (summaries === undefined ? undefined : applyNameSourcesToSummaries(summaries, idlNames)),
@@ -58,7 +64,10 @@ const NO_ROWS: readonly { nameLookup?: InstructionNameLookup }[] = [];
  * `nameLookup` is a row still unnamed, so those are the only programs worth fetching — and reading only
  * that field is why summary rows and named instructions both fit.
  */
-function useIdlNames(rows: readonly { nameLookup?: InstructionNameLookup }[]) {
+function useIdlNames(rows: readonly { nameLookup?: InstructionNameLookup }[]): {
+    idlNames: Map<string, ProgramIdlNames>;
+    settled: boolean;
+} {
     const { cluster, url } = useCluster();
 
     const programIds = useMemo(

@@ -48,7 +48,7 @@ export function getCompiledInstructionSummaries(messageBytes: ReadonlyUint8Array
 // Compute Budget sets fees and limits on nearly every transaction and says nothing about what it does. The
 // CU chart keeps it, because dropping a row there would misalign every later instruction against its
 // logged CU figure.
-function isComputeBudget(programId: PublicKey): boolean {
+export function isComputeBudget(programId: PublicKey): boolean {
     return programId.equals(ComputeBudgetProgram.programId);
 }
 
