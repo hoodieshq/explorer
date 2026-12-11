@@ -120,7 +120,7 @@ function ExplanationText({ explanation }: { explanation: Explanation }) {
                 </p>
             </div>
             {failure && (
-                <p className="m-0 text-red-400">
+                <p className="m-0 text-destructive">
                     <Segments segments={failure} />
                 </p>
             )}
