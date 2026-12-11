@@ -37,20 +37,19 @@ unscaled, and the SDK withholds the sentence.
 ### Instruction bytes
 
 - **The raw transaction (picked).** `SummaryCard` fetches the base64 transaction on mount, so the bytes need no
-  extra RPC call. For legacy and v0, `fetchRawTransaction` already decompiles the message with its lookup tables
-  resolved, and `toKitInstruction` converts those instructions. A v1 message has no lookup tables, so Kit's
-  `decompileTransactionMessage` reads it straight from `messageBytes`.
+  extra RPC call. `fetchRawTransaction` already decompiles the message of every version with web3.js, with its
+  lookup tables resolved.
 - **Kit for every version, lookup tables rebuilt from `meta.loadedAddresses`.** One code path, but it repeats the
   lookup resolution `fetchRawTransaction` already does, and it needs the fetcher to keep `loadedAddresses`.
 
 Inner instructions come from the same response. `fetchRawTransaction` keeps `meta.loadedAddresses`, and
-`getInnerInstructionsFromRawTransaction` resolves the compiled `meta.innerInstructions` against the static keys and
-the loaded addresses. The cards come from the parsed response and the bytes from the raw one, so a card whose raw
+`readRawInnerInstructions` resolves the compiled `meta.innerInstructions` against the static keys and the loaded
+addresses. The cards come from the parsed response and the bytes from the raw one, so a card whose raw
 instruction belongs to another program reads `failed` instead of showing a wrong intent.
 
 The intent takes the instruction from `InstructionSurface`, the data the Raw view shows: `node.ix` when the RPC did
-not parse it, else the raw form in `RawInstructions`. The Raw view uses web3.js, so `readRawInstructions` and
-`readRawInnerInstructions` convert the Kit instructions with `toLegacyInstruction`.
+not parse it, else the raw form in `RawInstructions`. Both forms are web3.js instructions, the form the Raw view
+renders.
 
 ### Eager check, lazy fetch
 
@@ -78,8 +77,7 @@ The design puts the button in the card header and the intent row at the top of t
 - `entities/idl` and `entities/cluster` gain `@x/instruction-intent`. `useProgramIdls` returns the fetch `error`, and
   `isProgramMetadataSource` picks the Program Metadata IDL.
 - `Button` gains a `dashed` variant. `abbreviateAddress` is exported from `AddressLink`.
-- `entities/transaction-data` gains `getInstructionsFromRawTransaction`, `getInnerInstructionsFromRawTransaction`,
-  `readRawInstructions`, and `readRawInnerInstructions`. `RawTransaction.meta` keeps `loadedAddresses`.
+- `entities/transaction-data` gains `readRawInnerInstructions`. `RawTransaction.meta` keeps `loadedAddresses`.
 - `@explorer/parsers/compat` gains `toLegacyInstruction`. `RawInstructions` gains the `failed` state and
   `innerInstructions`.
 - `InstructionNodeCard` mounts a provider per top-level and per inner card. `BaseInstructionCard` places the button
