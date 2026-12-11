@@ -1,5 +1,5 @@
 import { PublicKey } from '@solana/web3.js';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { BigNumber } from 'bignumber.js';
 
 import { OutcomeValue } from '../OutcomeValue';
@@ -63,5 +63,19 @@ describe('OutcomeValue', () => {
         );
 
         expect(container.textContent).toBe('Received +◎1');
+    });
+
+    it('should link the number of the failed instruction to its card', () => {
+        render(
+            <OutcomeValue
+                feePayer={PAYER}
+                outcome={{
+                    cause: { code: 6001, index: 2, instruction: undefined, kind: 'program-error-code' },
+                    kind: 'failed',
+                }}
+            />,
+        );
+
+        expect(screen.getByRole('link', { name: '#3' })).toHaveAttribute('href', '#ix-3');
     });
 });

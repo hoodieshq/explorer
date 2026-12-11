@@ -2,6 +2,7 @@ import { Address } from '@components/common/Address';
 import { BalanceDeltaText } from '@components/common/BalanceDelta';
 import type { NamedInstruction } from '@entities/transaction-data';
 import { PublicKey } from '@solana/web3.js';
+import getInstructionCardScrollAnchorId from '@utils/get-instruction-card-scroll-anchor-id';
 import React from 'react';
 
 import { getAmountMultiplier, useScaledUiAmountMultiplier } from '@/app/providers/accounts/tokens';
@@ -13,7 +14,11 @@ type ShownOutcome = Exclude<OutcomeSummary, { kind: 'unknown' }>;
 export function OutcomeValue({ outcome, feePayer }: { outcome: ShownOutcome; feePayer: PublicKey | undefined }) {
     return (
         <span className="min-w-0 leading-7">
-            {outcome.kind === 'failed' && <FailedSentence cause={outcome.cause} />}
+            {outcome.kind === 'failed' && (
+                <span className="text-destructive">
+                    <FailedSentence cause={outcome.cause} />
+                </span>
+            )}
             {outcome.kind === 'balance-change' && (
                 <>
                     <BalanceChangeSentence
@@ -52,7 +57,7 @@ function FailedSentence({ cause }: { cause: FailureCause }) {
 
     return (
         <>
-            Failed at #{cause.index + 1}
+            Failed at <a href={`#${getInstructionCardScrollAnchorId([cause.index + 1])}`}>#{cause.index + 1}</a>
             {cause.instruction && (
                 <>
                     , <InstructionName instruction={cause.instruction} />
