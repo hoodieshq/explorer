@@ -1,5 +1,5 @@
 import { Address } from '@components/common/Address';
-import { BalanceDelta } from '@components/common/BalanceDelta';
+import { BalanceDeltaText } from '@components/common/BalanceDelta';
 import type { NamedInstruction } from '@entities/transaction-data';
 import { PublicKey } from '@solana/web3.js';
 import React from 'react';
@@ -112,7 +112,13 @@ function Amounts({ changes }: { changes: BalanceChange[] }) {
     return changes.map((change, index) => (
         <React.Fragment key={change.kind === 'sol' ? 'sol' : change.mint}>
             {index > 0 && ', '}
-            {change.kind === 'sol' ? <BalanceDelta delta={change.delta} isSol /> : <TokenAmount change={change} />}
+            {change.kind === 'sol' ? (
+                <span className="font-mono">
+                    <BalanceDeltaText delta={change.delta} isSol />
+                </span>
+            ) : (
+                <TokenAmount change={change} />
+            )}
         </React.Fragment>
     ));
 }
@@ -122,7 +128,9 @@ function TokenAmount({ change }: { change: Extract<BalanceChange, { kind: 'token
 
     return (
         <>
-            <BalanceDelta delta={change.delta.multipliedBy(multiplier)} />{' '}
+            <span className="font-mono">
+                <BalanceDeltaText delta={change.delta.multipliedBy(multiplier)} />
+            </span>{' '}
             <InlineAddress pubkey={new PublicKey(change.mint)} fetchTokenLabelInfo />
         </>
     );
