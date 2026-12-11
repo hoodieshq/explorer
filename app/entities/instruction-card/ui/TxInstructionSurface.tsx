@@ -1,6 +1,6 @@
 'use client';
 
-import { readRawInnerInstructions, readRawInstructions } from '@entities/transaction-data/@x/instruction-card';
+import { readRawInnerInstructions } from '@entities/transaction-data/@x/instruction-card';
 import { FetchStatus } from '@providers/cache';
 import { useFetchRawTransaction, useRawTransactionDetails } from '@providers/transactions/raw';
 import type { TransactionSignature } from '@solana/web3.js';
@@ -34,7 +34,7 @@ export function TxInstructionSurface({
             const raw = rawDetails.data?.raw;
             return {
                 innerInstructions: raw ? readRawInnerInstructions(raw) : undefined,
-                instructions: raw ? readRawInstructions(raw) : undefined,
+                instructions: raw?.transaction.instructions,
                 status: 'fetched',
             };
         }

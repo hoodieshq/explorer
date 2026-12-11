@@ -7,7 +7,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders } from '@/app/__tests__/card-harness';
 import { invariant } from '@/app/shared/lib/invariant';
-import { Logger } from '@/app/shared/lib/logger';
 
 import { toInstructionNode } from '../model/node';
 import type { RawInstructions } from '../model/raw-source';
@@ -70,21 +69,6 @@ describe('TxInstructionSurface', () => {
             instructions: [WIRE_IX],
             status: 'fetched',
         });
-    });
-
-    it('should hold no instructions for a fetched transaction that cannot be decompiled', () => {
-        const logError = vi.spyOn(Logger, 'error').mockImplementation(() => {});
-        rawDetails = {
-            data: { raw: { messageBytes: new Uint8Array([0x81]), parsedTransaction: { signatures: [] } } },
-            status: FetchStatus.Fetched,
-        };
-
-        expect(readRawInstructions()).toEqual({
-            innerInstructions: new Map(),
-            instructions: undefined,
-            status: 'fetched',
-        });
-        logError.mockRestore();
     });
 
     it('should hold no instructions when the RPC returned no transaction', () => {
