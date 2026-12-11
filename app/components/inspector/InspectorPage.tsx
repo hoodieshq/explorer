@@ -5,12 +5,10 @@ import { LoadingCard } from '@components/common/LoadingCard';
 import { SolBalance } from '@components/common/SolBalance';
 import { SQUADS_V4_ADDRESS } from '@explorer/decoder-squads/program-ids';
 import {
-    fromMessageBytes,
-    getV1ResourceLimits,
-    isV1MessageBytes,
     LAMPORTS_PER_SIGNATURE,
     transactionSizeLimit,
     transactionWireSize,
+    type V1ResourceLimits,
 } from '@explorer/parsers/transaction';
 import { usePrevious } from '@mantine/hooks';
 import { useFetchAccountInfo } from '@providers/accounts';
@@ -47,6 +45,7 @@ import { AddressWithContext, createFeePayerValidator } from './AddressWithContex
 import {
     decodeInspectorMessage,
     type InspectorData,
+    readV1ResourceLimits,
     type SquadsProposalAccountData,
     type TransactionData,
 } from './inspector-data';
@@ -611,7 +610,7 @@ function LoadedView({
                     `#tokens` section anchor; it renders only once a run has produced token rows (matching
                     the gated Tokens tab above). */}
             {tokenBalanceRows && tokenBalanceRows.length > 0 && <TokenBalancesCardInner rows={tokenBalanceRows} />}
-            {hasLookups && <AddressTableLookupsCard message={message} />}
+            <AddressTableLookupsCard message={message} />
             {/* Programs & Logs — the two-column row copied from the TX details page. At xxl it goes
                     full-bleed to the viewport: Instructions (Programs) on the left, and the Simulation
                     control + Logs + CU profiling in the sticky right column. */}
@@ -643,15 +642,7 @@ function InspectorOverviewCard({
 
     const size = React.useMemo(() => transactionWireSize(raw), [raw]);
     const sizeLimit = transactionSizeLimit(raw);
-    const v1ResourceLimits = React.useMemo(() => {
-        if (!isV1MessageBytes(raw)) return undefined;
-        try {
-            return getV1ResourceLimits(fromMessageBytes(raw));
-        } catch (cause) {
-            Logger.warn('[inspector] Failed to read v1 resource limits', { cause });
-            return undefined;
-        }
-    }, [raw]);
+    const v1ResourceLimits = useV1ResourceLimits(raw);
 
     const rows: KeyValueRowInput[] = [
         {
@@ -666,24 +657,28 @@ function InspectorOverviewCard({
         {
             label: 'Transaction Version',
             value: formatTransactionVersion(message.version),
-            valueClassName: 'font-mono uppercase',
+            valueClassName: 'uppercase',
         },
-        v1ResourceLimits && {
-            label: 'Compute unit limit',
-            value: v1ResourceLimits.computeUnitLimit.toLocaleString('en-US'),
-        },
-        v1ResourceLimits && {
-            label: 'Priority fee (total)',
-            value: <SolBalance lamports={v1ResourceLimits.priorityFeeLamports} />,
-        },
-        v1ResourceLimits && {
-            label: 'Loaded accounts data size limit',
-            value: v1ResourceLimits.loadedAccountsDataSizeLimitBytes.toLocaleString('en-US'),
-        },
-        v1ResourceLimits && {
-            label: 'Heap size',
-            value: v1ResourceLimits.heapSizeBytes.toLocaleString('en-US'),
-        },
+        ...(v1ResourceLimits
+            ? [
+                  {
+                      label: 'Compute unit limit',
+                      value: v1ResourceLimits.computeUnitLimit.toLocaleString('en-US'),
+                  },
+                  {
+                      label: 'Priority fee (total)',
+                      value: <SolBalance lamports={v1ResourceLimits.priorityFeeLamports} />,
+                  },
+                  {
+                      label: 'Loaded accounts data size limit',
+                      value: v1ResourceLimits.loadedAccountsDataSizeLimitBytes.toLocaleString('en-US'),
+                  },
+                  {
+                      label: 'Heap size',
+                      value: v1ResourceLimits.heapSizeBytes.toLocaleString('en-US'),
+                  },
+              ]
+            : []),
         {
             label: 'Fee payer',
             value:
@@ -726,4 +721,14 @@ function InspectorOverviewCard({
             <KeyValueRows rows={rows} />
         </OverviewCard>
     );
+}
+
+function useV1ResourceLimits(messageBytes: Uint8Array): V1ResourceLimits | undefined {
+    const v1LimitsRead = React.useMemo(() => readV1ResourceLimits(messageBytes), [messageBytes]);
+    React.useEffect(() => {
+        if ('cause' in v1LimitsRead) {
+            Logger.warn('[inspector] Failed to read v1 resource limits', { cause: v1LimitsRead.cause });
+        }
+    }, [v1LimitsRead]);
+    return 'limits' in v1LimitsRead ? v1LimitsRead.limits : undefined;
 }
