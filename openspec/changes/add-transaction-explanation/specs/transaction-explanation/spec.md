@@ -57,6 +57,11 @@ The model SHALL return an index for each address and each amount. `parseExplanat
 - **WHEN** a `text` segment contains `2 of 3 signers`, or `Token2022` with `Token` and `Token2022` in the label list, or `6001` or `0x1771` with `Custom: 6001` in the transaction's `err`
 - **THEN** `parseExplanation` SHALL NOT reject the answer for that text
 
+#### Scenario: Unit written after a SOL amount
+
+- **WHEN** a `text` segment that follows an amount of native SOL starts with the word `SOL`
+- **THEN** `parseExplanation` SHALL remove that word, because the card shows `SOL` after the amount
+
 #### Scenario: Failure field disagrees with the status
 
 - **WHEN** the transaction succeeded and the model returns a `failure` that is not `null`, or the transaction failed and the model returns `failure: null`

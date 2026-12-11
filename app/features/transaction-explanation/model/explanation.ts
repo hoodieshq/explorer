@@ -13,8 +13,8 @@ import {
     union,
 } from 'superstruct';
 
-/** Changes with every edit of the prompt, so the CDN serves no answer of an earlier prompt. */
-export const PROMPT_VERSION = '3';
+/** Changes with every edit of the prompt or of the parse, so the CDN serves no answer of an earlier version. */
+export const PROMPT_VERSION = '4';
 
 /** The model id, or `undefined` when the feature is off. */
 export function getExplanationModel(): string | undefined {
@@ -27,6 +27,9 @@ export function getExplanationVersion(model: string): string {
 }
 
 export type Amount = { asset: 'sol'; amount: string } | { asset: 'token'; amount: string; mint: string };
+
+/** The unit the card shows after an amount of native SOL. */
+export const SOL_UNIT = 'SOL';
 
 const KINDS = ['swap', 'transfer', 'stake', 'vote', 'mint', 'deploy', 'other'] as const;
 
@@ -117,7 +120,7 @@ export function parseExplanation(output: unknown, context: ParseContext): Parsed
     }
 
     const toSegments = (modelSegments: ModelSegment[]): Segment[] =>
-        modelSegments.flatMap(segment => toSegment(segment, context) ?? []);
+        removeSolAfterSolAmounts(modelSegments.flatMap(segment => toSegment(segment, context) ?? []));
     return {
         explanation: {
             failure: output.failure && toSegments(output.failure),
@@ -148,6 +151,17 @@ function toSegment(segment: ModelSegment, { accounts, amounts }: ParseContext): 
     }
     const amount = amounts[segment.index];
     return amount && { amount, type: 'amount' };
+}
+
+// The card shows the unit after a SOL amount, so a "SOL" that the model writes there shows twice.
+function removeSolAfterSolAmounts(segments: Segment[]): Segment[] {
+    return segments.map((segment, index) => {
+        const previous = segments[index - 1];
+        if (segment.type !== 'text' || previous?.type !== 'amount' || previous.amount.asset !== 'sol') return segment;
+        const text = segment.text.trimStart();
+        const repeatsUnit = text.startsWith(SOL_UNIT) && !LETTER_OR_DIGIT.test(text.charAt(SOL_UNIT.length));
+        return repeatsUnit ? { ...segment, text: text.slice(SOL_UNIT.length) } : segment;
+    });
 }
 
 function isBlank(segments: ModelSegment[]): boolean {

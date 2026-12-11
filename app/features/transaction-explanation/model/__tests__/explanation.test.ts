@@ -169,6 +169,19 @@ describe('parseExplanation', () => {
         expect(parsed).toMatchObject({ explanation: { steps: [{ instructions: [1, 2] }] } });
     });
 
+    it('should remove the SOL that the model writes after a SOL amount', () => {
+        const headline = [
+            { text: 'Paid ', type: 'text' },
+            { index: 0, type: 'amount' },
+            { text: ' SOL to ', type: 'text' },
+            { index: 0, type: 'account' },
+        ];
+
+        expect(parseExplanation(output({ headline }), CONTEXT)).toMatchObject({
+            explanation: { headline: [{ text: 'Paid ' }, { type: 'amount' }, { text: ' to ' }, { type: 'address' }] },
+        });
+    });
+
     it('should accept a number that is not an amount', () => {
         const failed = { ...CONTEXT, customErrorCode: 6001, failed: true };
         const failure = [{ text: 'The program returned 6001 (0x1771)', type: 'text' }];

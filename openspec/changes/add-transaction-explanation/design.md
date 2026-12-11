@@ -100,7 +100,7 @@ The browser reads the status code first. It parses a `200` body with a `superstr
       request, or the URL or key is unset
 ```
 
-- `<version>` is `<PROMPT_VERSION>-<model id>`. `getExplanationVersion()` builds it for the browser code and for the route, so the CDN does not serve answers from an earlier prompt or another model.
+- `<version>` is `<PROMPT_VERSION>-<model id>`. `getExplanationVersion()` builds it for the browser code and for the route, so the CDN does not serve answers from an earlier prompt, an earlier parse or another model.
 - A unit test pins a hash of the prompt to `PROMPT_VERSION`. A change to the prompt without a new version fails the test.
 - Each cacheable response has a `Vercel-Cache-Tag` header with the signature, so an operator can remove the cached answer of one transaction with `vercel cache dangerously-delete --tag`.
 

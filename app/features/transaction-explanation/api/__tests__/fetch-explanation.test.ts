@@ -27,7 +27,7 @@ describe('fetchExplanation', () => {
             status: 'ready',
         });
         expect(fetchMock).toHaveBeenCalledWith(
-            `/api/transaction-explanation/3-deepseek-chat/mainnet-beta/${SIGNATURE}`,
+            `/api/transaction-explanation/4-deepseek-chat/mainnet-beta/${SIGNATURE}`,
         );
     });
 

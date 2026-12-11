@@ -19,7 +19,7 @@ vi.mock('@features/transaction-explanation/server', async importOriginal => ({
 
 const SIGNATURE = '5DUyKAoiJK1teBs1d3UGX2W1q3TdoUndiV2s5SEoTmdDbKdQ3C3QDT2g4UKEubUpG7foypAmZoXPXKdooPrWnhoB';
 const MODEL = 'claude-haiku-5-5';
-const VERSION = `3-${MODEL}`;
+const VERSION = `4-${MODEL}`;
 const HUMAN = { bypassed: false, isBot: false, isHuman: true, isVerifiedBot: false } as const;
 const EXPLANATION = {
     failure: null,

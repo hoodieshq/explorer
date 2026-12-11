@@ -8,7 +8,7 @@ import { Card } from '@/app/shared/ui/Card';
 import getInstructionCardScrollAnchorId from '@/app/utils/get-instruction-card-scroll-anchor-id';
 
 import type { ExplanationResult, UnavailableReason } from '../api/fetch-explanation';
-import type { Explanation, Segment } from '../model/explanation';
+import { type Explanation, type Segment, SOL_UNIT } from '../model/explanation';
 
 export type ExplanationCardState =
     { status: 'idle' } | { status: 'waiting' } | { status: 'loading' } | ExplanationResult;
@@ -164,7 +164,7 @@ function Segments({ segments }: { segments: Segment[] }) {
         return (
             <span key={index}>
                 <strong className="font-semibold text-white">{amount.amount}</strong>{' '}
-                {amount.asset === 'sol' ? 'SOL' : <InlineAddress address={amount.mint} fetchTokenLabelInfo />}
+                {amount.asset === 'sol' ? SOL_UNIT : <InlineAddress address={amount.mint} fetchTokenLabelInfo />}
             </span>
         );
     });

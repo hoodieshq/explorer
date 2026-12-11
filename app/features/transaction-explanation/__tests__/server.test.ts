@@ -263,6 +263,6 @@ describe('PROMPT', () => {
     it('should change PROMPT_VERSION with every edit of the prompt', () => {
         const hash = createHash('sha256').update(PROMPT).digest('hex').slice(0, 12);
 
-        expect({ hash, version: PROMPT_VERSION }).toEqual({ hash: 'da6027586b1f', version: '3' });
+        expect({ hash, version: PROMPT_VERSION }).toEqual({ hash: 'da6027586b1f', version: '4' });
     });
 });
