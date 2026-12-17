@@ -240,7 +240,7 @@ export function SummaryCard({ signature, autoRefresh }: SignatureProps & WithAut
         { label: 'Confirmation', value: <TextValue mono={false}>{statusFinality}</TextValue> },
         transactionId && {
             label: (
-                <InfoTooltip text="The BLAKE3 hash of the transaction message. It identifies a v2 transaction (SIMD-0759); older versions use their first signature.">
+                <InfoTooltip text='The BLAKE3 hash of the transaction message, domain-separated with "solana-tx-message-v1". It identifies a v2 transaction; older versions are identified by their first signature.'>
                     Transaction ID
                 </InfoTooltip>
             ),
