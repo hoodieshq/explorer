@@ -17,10 +17,10 @@ describe('DesignMenuOptions', () => {
         expect(screen.getByRole('button', { name: 'Middle' })).toBeInTheDocument();
     });
 
-    it('should open the hidden options when the picked one is among them', () => {
+    it('should keep the hidden options folded even when the picked one is among them', () => {
         render(<DesignMenuOptions options={OPTIONS} value="middle" onChange={vi.fn()} />);
 
-        expect(screen.getByRole('button', { name: 'Middle' })).toHaveAttribute('aria-pressed', 'true');
-        expect(screen.getByRole('button', { name: 'Hidden (1)' })).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByRole('button', { name: 'Hidden (1)' })).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.queryByRole('button', { name: 'Middle' })).toBeNull();
     });
 });

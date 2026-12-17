@@ -13,36 +13,41 @@ import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight } from 'react-feather';
 
-import { headerVariantAtom, STUDY_STOPS, topStudyAtom } from '../../model/header-variant';
+import { headerVariantAtom, LAYOUTS, STUDY_STOPS, topStudyAtom } from '../../model/header-variant';
 
 /**
  * The layout's number after the logo, with buttons to step back and on through the layouts still
  * compared, and a dot that shows the transaction as a success or a failure. The arrow keys step too, and Space turns
- * the dot. Shown on those layouts only.
+ * the dot. On a layout set aside it shows that one's number, and a step goes to the first or the last compared.
  */
 export function StudyCarousel({ signature }: { signature: TransactionSignature }) {
     const [variant, setVariant] = useAtom(headerVariantAtom);
     const [study, setStudy] = useAtom(topStudyAtom);
-    // On a layout set aside, which only the design menu picks, the pill steps aside too.
-    const at = STUDY_STOPS.findIndex(stop => stop.variant === variant && (stop.study ?? study) === study);
+    const isCurrent = (layout: (typeof LAYOUTS)[number]) =>
+        layout.variant === variant && (layout.study ?? study) === study;
+    const at = STUDY_STOPS.findIndex(isCurrent);
     const step = useCallback(
         (by: number) => {
-            const stop = STUDY_STOPS.at((Math.max(at, 0) + by) % STUDY_STOPS.length);
+            // From a layout set aside, on goes to the first compared and back to the last.
+            const next = at === -1 ? (by > 0 ? 0 : -1) : (at + by) % STUDY_STOPS.length;
+            const stop = STUDY_STOPS.at(next);
             if (!stop) return;
             setVariant(stop.variant);
             if (stop.study !== undefined) setStudy(stop.study);
         },
         [at, setStudy, setVariant],
     );
-    const failed = Boolean(useTransactionStatus(signature)?.data?.info?.result.err);
+    const info = useTransactionStatus(signature)?.data?.info;
+    const failed = Boolean(info?.result.err);
     const flip = useFlip(signature);
-    useStudyKeys(at === -1 ? undefined : step);
-    useSpace(at === -1 ? undefined : flip);
+    useStudyKeys(step);
+    useSpace(flip);
 
     const [slot, setSlot] = useState<HTMLElement>();
     useEffect(() => setSlot(document.getElementById(STUDY_SLOT_ID) ?? undefined), []);
-    // `at(-1)` would read the last stop, so a layout set aside reads none.
-    const current = at === -1 ? undefined : STUDY_STOPS.at(at);
+    // Layout 13's layouts set aside share its variant, so the first match of the variant alone stands in for one.
+    const current = LAYOUTS.find(isCurrent) ?? LAYOUTS.find(layout => layout.variant === variant);
+    useLayoutInUrl({ failed: info ? failed : undefined, number: current?.number, signature });
     if (!slot || !current) return undefined;
     return createPortal(
         <span className="flex items-center gap-0.5 rounded-full border border-solid border-outer-space-700 px-1 text-sm leading-6 text-white">
@@ -68,6 +73,49 @@ export function StudyCarousel({ signature }: { signature: TransactionSignature }
 }
 
 const STUDY_SLOT_ID = 'design-study-slot';
+
+/**
+ * A link names the layout and the state it shows, as `?layout=7&state=fail`: opened, it shows them; then every step,
+ * pick in the design menu or turn of the dot writes them back, so the address can be passed on as it is. `fail` shows
+ * the sample success as its failure (see `pretend-failure`); on any other transaction the state follows the data.
+ */
+function useLayoutInUrl({
+    signature,
+    number,
+    failed,
+}: {
+    signature: TransactionSignature;
+    number: number | undefined;
+    failed: boolean | undefined;
+}) {
+    const setVariant = useSetAtom(headerVariantAtom);
+    const setStudy = useSetAtom(topStudyAtom);
+    const setPretended = useSetAtom(pretendFailureAtom);
+    const [isRead, setIsRead] = useState(false);
+
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        const layout = LAYOUTS.find(({ number }) => String(number) === params.get(LAYOUT_PARAM));
+        if (layout) {
+            setVariant(layout.variant);
+            if (layout.study !== undefined) setStudy(layout.study);
+        }
+        const state = params.get(STATE_PARAM);
+        if (state && getPretendFailure(signature)) setPretended(state === 'fail' ? signature : undefined);
+        setIsRead(true);
+    }, [setPretended, setStudy, setVariant, signature]);
+
+    useEffect(() => {
+        if (!isRead || number === undefined) return;
+        const url = new URL(window.location.href);
+        url.searchParams.set(LAYOUT_PARAM, String(number));
+        if (failed !== undefined) url.searchParams.set(STATE_PARAM, failed ? 'fail' : 'success');
+        if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
+    }, [failed, isRead, number]);
+}
+
+const LAYOUT_PARAM = 'layout';
+const STATE_PARAM = 'state';
 const STEP_BUTTON =
     'flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-outer-space-300 hover:text-white';
 // The status's own colours: the success green, the failure red.

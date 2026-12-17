@@ -17,8 +17,8 @@ export type DesignMenuOption<T extends string> = {
 /**
  * One pick among a few variants, as buttons; the picked one has the pressed look of the cards' Raw toggle. A row fits
  * up to three or four short labels in the menu's width and wraps the rest; `pairs` lays them out two to a line, for
- * longer labels; `grid` three to a line. Hidden options wait behind a "Hidden" toggle, which starts open when the
- * picked option is one of them.
+ * longer labels; `grid` three to a line; `numbers` six, for numbers alone. Hidden options wait behind a "Hidden"
+ * toggle, which starts closed.
  */
 export function DesignMenuOptions<T extends string>({
     layout = 'row',
@@ -26,14 +26,14 @@ export function DesignMenuOptions<T extends string>({
     value,
     onChange,
 }: {
-    layout?: 'row' | 'pairs' | 'grid';
+    layout?: 'row' | 'pairs' | 'grid' | 'numbers';
     options: readonly DesignMenuOption<T>[];
     value: T;
     onChange: (value: T) => void;
 }) {
     const shown = options.filter(option => !option.hidden);
     const hidden = options.filter(option => option.hidden);
-    const [isHiddenOpen, setIsHiddenOpen] = useState(() => hidden.some(option => option.value === value));
+    const [isHiddenOpen, setIsHiddenOpen] = useState(false);
 
     const renderOption = (option: DesignMenuOption<T>) => (
         <Button
@@ -41,7 +41,7 @@ export function DesignMenuOptions<T extends string>({
             size="sm"
             variant={value === option.value ? 'default' : 'outline'}
             aria-pressed={value === option.value}
-            className="flex-1"
+            className="min-w-0 flex-1"
             onClick={() => onChange(option.value)}
         >
             {option.label}
@@ -71,5 +71,12 @@ export function DesignMenuOptions<T extends string>({
 }
 
 const optionsVariants = cva('gap-2', {
-    variants: { layout: { grid: 'grid grid-cols-3', pairs: 'grid grid-cols-2', row: 'flex flex-wrap' } },
+    variants: {
+        layout: {
+            grid: 'grid grid-cols-3',
+            numbers: 'grid grid-cols-6',
+            pairs: 'grid grid-cols-2',
+            row: 'flex flex-wrap',
+        },
+    },
 });

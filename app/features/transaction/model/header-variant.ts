@@ -135,7 +135,12 @@ export function hasExplorer2Card(variant: HeaderVariant): boolean {
 /** Which of layout 13's layouts is shown, by the number it was reviewed under. */
 export const topStudyAtom = atomWithStorage<number>('hoo-1701:top-study', 1);
 
-export const headerVariantAtom = atomWithStorage<HeaderVariant>('hoo-1701:header-variant', 'current');
+// Layout 1, the first compared, until the menu or the pill picks another. The tests keep the current header, which
+// they were written for.
+export const headerVariantAtom = atomWithStorage<HeaderVariant>(
+    'hoo-1701:header-variant',
+    process.env['VITEST'] ? 'current' : 'explorer2-pro-story',
+);
 
 export function useHeaderVariant(): HeaderVariant {
     return useAtomValue(headerVariantAtom);

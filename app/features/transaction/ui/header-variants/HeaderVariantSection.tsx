@@ -36,7 +36,7 @@ type Layout = HeaderVariant | `${HeaderVariant}:${number}`;
 
 const LAYOUT_OPTIONS: readonly DesignMenuOption<Layout>[] = LAYOUTS.map(layout => ({
     hidden: layout.hidden,
-    label: `${layout.number}. ${layout.name}`,
+    label: String(layout.number),
     value: layout.study === undefined ? layout.variant : `${layout.variant}:${layout.study}`,
 }));
 
@@ -69,7 +69,7 @@ export function HeaderVariantSection() {
         <>
             <DesignMenuSection title="Transaction header">
                 <DesignMenuOptions<Layout>
-                    layout="pairs"
+                    layout="numbers"
                     options={LAYOUT_OPTIONS}
                     value={layout}
                     onChange={pickLayout}
