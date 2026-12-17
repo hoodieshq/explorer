@@ -15,10 +15,11 @@ import { instructionParserDispatcher } from '@/app/tx/instruction-parser-dispatc
 import { AccountsCard } from '../AccountsCard';
 import { DEFAULT_SIGNATURE, MOCK_PARSED_TX, MOCK_STATUS } from './transaction';
 
-export function accountsCardWithProviders() {
+export function accountsCardWithProviders(raw?: ReturnType<typeof mockRawTransactionDetails>) {
     const Wrapper = withTransactionProviders(
         { [DEFAULT_SIGNATURE]: MOCK_PARSED_TX },
         { [DEFAULT_SIGNATURE]: MOCK_STATUS },
+        raw && { [DEFAULT_SIGNATURE]: raw },
     );
     return (
         <Wrapper>

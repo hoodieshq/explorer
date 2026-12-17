@@ -6,6 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@components/shared/ui/p
 import { Skeleton } from '@components/shared/ui/skeleton';
 import { cn } from '@components/shared/utils';
 import { useAccountExpandedInfo, useLazyRawAccountData } from '@entities/account';
+import { isMlDsa44Signature, type TypedSignature } from '@explorer/parsers/transaction';
 import type { Account } from '@providers/accounts';
 import { cva } from 'class-variance-authority';
 import { Code, Info } from 'react-feather';
@@ -15,6 +16,7 @@ import { KeyValue } from '@/app/shared/ui/key-value';
 import { DetailRow, FlatContext } from './AccountExpandedLayout';
 import { ParsedSection } from './AccountExpandedSections';
 import { CONTENT_COL_SPAN, DESKTOP_GRID_TEMPLATE, GRID_GAP_X, MOBILE_GRID_TEMPLATE } from './accountsTableGrid';
+import { SignerSignatureSection } from './SignerSignatureSection';
 
 // Expanded-content layout keys off `flat`: the slideover (flat) drops the accounts-table grid for
 // simple vertical padding, while the inline table row re-uses the shared grid geometry so it stays
@@ -125,9 +127,32 @@ type Props = {
     address: string;
     enabled: boolean;
     flat?: boolean;
+    typedSignature?: TypedSignature | undefined;
 };
 
-export function AccountExpandedContent({ address, enabled, flat }: Props) {
+export function AccountExpandedContent({ typedSignature, ...props }: Props) {
+    const accountContent = <AccountDataContent {...props} />;
+    // Only an ML-DSA-44 signer has rows of its own. They come from the transaction, so they show whether or
+    // not the account loads.
+    if (!typedSignature || !isMlDsa44Signature(typedSignature)) return accountContent;
+
+    const { address, flat } = props;
+    return (
+        <>
+            <FlatContext.Provider value={flat ?? false}>
+                <div className={cn(contentWrapper({ flat }), '!pb-0')}>
+                    {!flat && <div />}
+                    <div className={contentColumn({ flat })}>
+                        <SignerSignatureSection address={address} typedSignature={typedSignature} />
+                    </div>
+                </div>
+            </FlatContext.Provider>
+            {accountContent}
+        </>
+    );
+}
+
+function AccountDataContent({ address, enabled, flat }: Omit<Props, 'typedSignature'>) {
     const { data, isError, isLoading } = useAccountExpandedInfo(address, enabled);
 
     if (enabled && isLoading) {

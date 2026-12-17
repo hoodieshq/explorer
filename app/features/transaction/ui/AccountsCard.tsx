@@ -7,8 +7,9 @@ import { SolBalance } from '@components/common/SolBalance';
 import { Button } from '@components/shared/ui/button';
 import { cn } from '@components/shared/utils';
 import { useAccountSizes } from '@entities/account';
-import type { TransactionAccount } from '@explorer/parsers/transaction';
+import type { TransactionAccount, TypedSignature } from '@explorer/parsers/transaction';
 import { useTransactionDetails } from '@providers/transactions';
+import { useRawTransactionDetails } from '@providers/transactions/raw';
 import { invariant } from '@shared/lib/invariant';
 import type { SignatureProps } from '@utils/index';
 import { BigNumber } from 'bignumber.js';
@@ -32,6 +33,7 @@ type TransactionAccountRowProps = {
     isProgram: boolean;
     post: number;
     pre: number;
+    typedSignature: TypedSignature | undefined;
 };
 
 // Mounted expanded content re-renders on every accounts provider update, so a row mounts it on first
@@ -45,6 +47,7 @@ const TransactionAccountRow = React.memo(function TransactionAccountRow({
     isProgram,
     post,
     pre,
+    typedSignature,
 }: TransactionAccountRowProps) {
     const [expandedState, setExpandedState] = useState<DetailsState>('unmounted');
     const expanded = expandedState === 'open';
@@ -93,7 +96,12 @@ const TransactionAccountRow = React.memo(function TransactionAccountRow({
                             />
                         </div>
                         <span className="mb-0.5 mt-1 inline-flex flex-wrap gap-1 empty:hidden">
-                            <AccountBadges index={index} account={account} isProgram={isProgram} />
+                            <AccountBadges
+                                index={index}
+                                account={account}
+                                isProgram={isProgram}
+                                typedSignature={typedSignature}
+                            />
                         </span>
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-0.5 whitespace-nowrap text-right">
@@ -134,7 +142,12 @@ const TransactionAccountRow = React.memo(function TransactionAccountRow({
                 >
                     <div className="min-h-0 overflow-hidden">
                         {expandedState !== 'unmounted' && (
-                            <AccountExpandedContent flat address={address} enabled={expanded} />
+                            <AccountExpandedContent
+                                flat
+                                address={address}
+                                enabled={expanded}
+                                typedSignature={typedSignature}
+                            />
                         )}
                     </div>
                 </div>
@@ -147,6 +160,7 @@ const TransactionAccountRow = React.memo(function TransactionAccountRow({
                     isProgram={isProgram}
                     onOpenChange={setDrawerOpen}
                     open={drawerOpen}
+                    typedSignature={typedSignature}
                 />
             )}
         </>
@@ -155,6 +169,10 @@ const TransactionAccountRow = React.memo(function TransactionAccountRow({
 
 export function AccountsCard({ signature }: SignatureProps) {
     const details = useTransactionDetails(signature);
+    // The Summary card fetches the raw transaction on the same page. Only v2 needs it here: its signers
+    // can use different signature schemes, and web3.js does not parse typed signatures.
+    const parsedRawTransaction = useRawTransactionDetails(signature)?.data?.raw?.parsedTransaction;
+    const v2Signatures = parsedRawTransaction?.version === 2 ? parsedRawTransaction.signatures : undefined;
     // One breakpoint subscription for the whole card — rows read `isDesktop` as a prop instead of each
     // registering its own matchMedia listeners.
     const { isLandscape, isLg } = useBreakpoint();
@@ -204,6 +222,7 @@ export function AccountsCard({ signature }: SignatureProps) {
                 isProgram={programAddresses.has(account.address)}
                 post={post}
                 pre={pre}
+                typedSignature={account.signer ? v2Signatures?.at(index) : undefined}
             />
         );
     });

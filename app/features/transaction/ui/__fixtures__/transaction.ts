@@ -244,3 +244,7 @@ export const MOCK_PARSED_V2_TX = mockParsedTransactionDetails({
 export const MOCK_RAW_V2_TX = mockRawTransactionDetails({
     raw: createRawTransaction(createV2TransactionBytes(SIGNATURE_SCHEME.ed25519)),
 });
+
+export const MOCK_RAW_V2_ML_DSA_TX = mockRawTransactionDetails({
+    raw: createRawTransaction(createV2TransactionBytes(SIGNATURE_SCHEME.mlDsa44)),
+});

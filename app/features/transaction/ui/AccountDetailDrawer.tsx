@@ -1,6 +1,6 @@
 import { Button } from '@components/shared/ui/button';
 import { DialogClose, DialogTitle } from '@components/shared/ui/dialog';
-import type { TransactionAccount } from '@explorer/parsers/transaction';
+import type { TransactionAccount, TypedSignature } from '@explorer/parsers/transaction';
 import { useClusterPath } from '@utils/url';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -19,9 +19,10 @@ type Props = {
     isProgram: boolean;
     onOpenChange: (open: boolean) => void;
     open: boolean;
+    typedSignature?: TypedSignature | undefined;
 };
 
-export function AccountDetailDrawer({ account, index, isProgram, onOpenChange, open }: Props) {
+export function AccountDetailDrawer({ account, index, isProgram, onOpenChange, open, typedSignature }: Props) {
     const { address } = account;
     const nickname = useNickname(address);
     const [nicknameOpen, setNicknameOpen] = useState(false);
@@ -46,7 +47,7 @@ export function AccountDetailDrawer({ account, index, isProgram, onOpenChange, o
                 {nickname && <span className="break-all text-sm text-outer-space-300">{address}</span>}
             </div>
             <div className="flex flex-wrap gap-1 empty:hidden">
-                <AccountBadges index={index} account={account} isProgram={isProgram} />
+                <AccountBadges index={index} account={account} isProgram={isProgram} typedSignature={typedSignature} />
             </div>
         </Drawer.Header>
     );
@@ -86,7 +87,7 @@ export function AccountDetailDrawer({ account, index, isProgram, onOpenChange, o
                 footer={footer}
             >
                 <div className="overflow-x-hidden py-2">
-                    <AccountExpandedContent address={address} enabled={open} flat />
+                    <AccountExpandedContent address={address} enabled={open} flat typedSignature={typedSignature} />
                 </div>
             </Drawer>
             <NicknameEditor address={address} open={nicknameOpen} onClose={() => setNicknameOpen(false)} />
