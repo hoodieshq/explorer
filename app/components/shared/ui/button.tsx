@@ -41,6 +41,8 @@ const buttonVariants = cva([], {
         // Tall icon-over-label action tile (e.g. slideover footer actions).
         { class: 'h-16 flex-col gap-1 rounded-lg px-2 text-xs [&_svg]:size-4', size: 'tile', ui: 'tw' },
         { class: 'border-0 bg-accent text-gray-900 hover:bg-accent/90', ui: 'tw', variant: 'accent' },
+        // REVIEW(HOO-1701): the accent's shape in Solana's brand purple, for a layout study's Explain; remove with the study.
+        { class: 'border-0 bg-[#9945ff] text-white hover:bg-[#9945ff]/90', ui: 'tw', variant: 'violet' },
         {
             class: 'border border-outer-space-800 bg-outer-space-900 text-neutral-200 rounded-sm leading-none tracking-[-0.44px]',
             ui: 'tw',
@@ -199,6 +201,7 @@ const buttonVariants = cva([], {
             primary: '',
             quiet: '',
             secondary: '',
+            violet: '',
             warning: '',
             white: '',
         },

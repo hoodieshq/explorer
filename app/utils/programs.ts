@@ -38,7 +38,6 @@ export enum PROGRAM_NAMES {
     ACCOUNT_COMPRESSION = 'State Compression Program',
     FEATURE_PROPOSAL = 'Feature Proposal Program',
     LENDING = 'Lending Program',
-    MEMO_1 = 'Memo Program v1',
     MEMO = 'Memo Program',
     NAME = 'Name Service Program',
     STAKE_POOL = 'Stake Pool Program',
@@ -246,7 +245,8 @@ export const PROGRAM_INFO_BY_ID: { [address: string]: ProgramInfo } = {
     },
     Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo: {
         deployments: ALL_CLUSTERS,
-        name: PROGRAM_NAMES.MEMO_1,
+        // The original Memo program reads as the current one: both leave a note, and the version tells a reader nothing.
+        name: PROGRAM_NAMES.MEMO,
     },
     MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr: {
         deployments: ALL_CLUSTERS,

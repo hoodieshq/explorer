@@ -10,6 +10,8 @@ interface PopoverButtonProps {
     align?: ComponentPropsWithoutRef<typeof PopoverContent>['align'];
     icon: ReactNode;
     label: string;
+    /** Shows the icon alone; the label then names the button for assistive tech and in its tooltip. */
+    iconOnly?: boolean;
     children: ReactNode;
     className?: string;
     disabled?: boolean;
@@ -22,6 +24,7 @@ export function PopoverButton({
     align = 'start',
     icon,
     label,
+    iconOnly = false,
     children,
     className,
     disabled,
@@ -33,10 +36,19 @@ export function PopoverButton({
         <Popover>
             <PopoverTrigger asChild>
                 {/* `group` lets the caret read the trigger's Radix data-state and flip when the menu opens. */}
-                <Button variant={variant} size={size} className={cn('group', className)} disabled={disabled || loading}>
+                <Button
+                    variant={variant}
+                    size={size}
+                    className={cn('group', className)}
+                    disabled={disabled || loading}
+                    aria-label={iconOnly ? label : undefined}
+                    title={iconOnly ? label : undefined}
+                >
                     {loading ? <span className="spinner-grow spinner-grow-xs mx-0.5" aria-hidden="true" /> : icon}
-                    {label}
-                    <NormalizedChevronDown className="transition-transform duration-200 group-data-[state=open]:rotate-180" />
+                    {!iconOnly && label}
+                    {!iconOnly && (
+                        <NormalizedChevronDown className="transition-transform duration-200 group-data-[state=open]:rotate-180" />
+                    )}
                 </Button>
             </PopoverTrigger>
 

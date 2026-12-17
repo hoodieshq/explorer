@@ -8,23 +8,19 @@ import { useCluster } from '@providers/cluster';
 import { useFetchTransactionStatus, useTransactionDetails, useTransactionStatus } from '@providers/transactions';
 import { useFetchTransactionDetails } from '@providers/transactions/parsed';
 import type { TransactionSignature } from '@solana/web3.js';
-import { Cluster, clusterName, ClusterStatus } from '@utils/cluster';
+import { ClusterStatus } from '@utils/cluster';
 import { useClusterPath } from '@utils/url';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect } from 'react';
 
-import { formatUsdValue, PriceStatus, USD_FALLBACK, useTokenPrice } from '@/app/entities/token-price';
-import { getReceiptAmount, getReceiptMint } from '@/app/entities/token-receipt';
+import { getReceiptMint } from '@/app/entities/token-receipt';
 import { receiptAnalytics } from '@/app/shared/lib/analytics';
-import { Logger } from '@/app/shared/lib/logger';
 import { getProxiedUri } from '@/app/shared/lib/metadata-proxy';
 import { AutoRefresh, useAutoRefreshInterval, type WithAutoRefreshProp } from '@/app/shared/lib/use-auto-refresh';
-import { NATIVE_MINT_ADDRESS } from '@/app/shared/model/token-program';
 
-import { generateReceiptCsv } from './lib/generate-receipt-csv';
-import { generateReceiptPdf, loadPdfDeps } from './lib/generate-receipt-pdf';
 import { usePrimaryDomain } from './lib/use-primary-domain';
 import type { ReceiptUnavailabilityReason } from './model/receipt-data';
+import { useReceiptDownloads } from './model/use-receipt-downloads';
 import { useReceiptResult } from './model/use-receipt-result';
 import type { FormattedReceipt } from './types';
 import { NoReceipt } from './ui/BaseReceipt';
@@ -140,7 +136,7 @@ function ReceiptContent({ receipt, signature, status, transactionPath }: Receipt
     }, [signature, receiptType]);
 
     // The selection goes in whole. It is memoised, so this callback stays stable while it does.
-    const { cluster, selection } = useCluster();
+    const { selection } = useCluster();
     const makeAddressHref = useCallback(
         (address: string) => buildExplorerLink(selection, `/address/${address}`),
         [selection],
@@ -154,44 +150,7 @@ function ReceiptContent({ receipt, signature, status, transactionPath }: Receipt
     const tokenLink = useExplorerLink(receiptMint ? `/address/${receiptMint}` : '');
     const logoURI = receipt.logoURI ? getProxiedUri(receipt.logoURI) : undefined;
 
-    const priceResult = useTokenPrice(receiptMint ?? NATIVE_MINT_ADDRESS);
-    const isPriceLoading = priceResult?.status === PriceStatus.Loading;
-    const amount = getReceiptAmount(receipt);
-    const usdValue = priceResult?.price != null ? formatUsdValue(amount, priceResult.price, USD_FALLBACK) : undefined;
-
-    const downloadCsv = useCallback(async () => {
-        try {
-            await generateReceiptCsv(receipt, signature, usdValue);
-        } catch (error) {
-            Logger.error(new Error('CSV generation failed', { cause: error }), {
-                sentry: true,
-                sentryExtras: { format: 'csv' },
-            });
-            throw error;
-        }
-    }, [receipt, signature, usdValue]);
-
-    const downloadPdf = useCallback(async () => {
-        try {
-            const deps = await loadPdfDeps(error => Logger.error(error, { sentry: true }));
-            const transactionUrl = window.location.origin + transactionPath;
-            await generateReceiptPdf(deps, receipt, {
-                clusterLabel: clusterName(cluster),
-                receiptUrl: window.location.href,
-                signature,
-                transactionUrl,
-                usdUnavailableNote:
-                    cluster === Cluster.Mainnet ? undefined : 'USD conversion is only available on Mainnet',
-                usdValue,
-            });
-        } catch (error) {
-            Logger.error(new Error('PDF generation failed', { cause: error }), {
-                sentry: true,
-                sentryExtras: { format: 'pdf' },
-            });
-            throw error;
-        }
-    }, [receipt, signature, transactionPath, usdValue, cluster]);
+    const { downloadCsv, downloadPdf, isPriceLoading } = useReceiptDownloads({ receipt, signature, transactionPath });
 
     return (
         <ReceiptView

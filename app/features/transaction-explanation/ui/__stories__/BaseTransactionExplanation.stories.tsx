@@ -4,7 +4,7 @@ import { expect, fn, within } from 'storybook/test';
 import { BaseTransactionExplanation } from '../BaseTransactionExplanation';
 
 const meta: Meta<typeof BaseTransactionExplanation> = {
-    args: { instructionCount: 7, onExplain: fn() },
+    args: { instructionCount: 7, onCollapse: fn(), onExplain: fn() },
     component: BaseTransactionExplanation,
     tags: ['autodocs', 'test'],
     title: 'Features/TransactionExplanation/BaseTransactionExplanation',
@@ -23,6 +23,9 @@ export const Idle: Story = {
 export const Waiting: Story = { args: { state: { status: 'waiting' } } };
 
 export const Loading: Story = { args: { state: { status: 'loading' } } };
+export const LoadingPixels: Story = {
+    args: { layout: 'disclosure', loading: 'pixels', state: { status: 'loading' }, toggle: 'violet' },
+};
 
 export const Ready: Story = {
     args: {
@@ -61,6 +64,47 @@ export const Failed: Story = {
                 kind: 'swap',
                 note: null,
                 steps: [],
+            },
+            status: 'ready',
+        },
+    },
+};
+
+export const X2: Story = {
+    args: {
+        ...Ready.args,
+        label: 'sentence',
+        layout: 'disclosure',
+        look: 'x2',
+        programNames: ['Compute', 'Compute', 'System', 'ATA', 'Token', 'Token', 'Memo'],
+    },
+};
+
+export const X2InFailure: Story = {
+    args: {
+        failedInstruction: 7,
+        layout: 'disclosure',
+        look: 'x2',
+        place: 'failure',
+        programNames: ['System', 'Compute', 'Compute', 'Compute', 'ATA', 'ATA', 'Ai79…', 'Token'],
+        state: {
+            explanation: {
+                failure: [{ text: 'The pool returned less than the minimum that the signer set.', type: 'text' }],
+                headline: [{ text: 'Tried to swap SOL for a token, and the swap failed', type: 'text' }],
+                kind: 'swap',
+                note: null,
+                steps: [
+                    {
+                        instructions: [2, 3, 4],
+                        segments: [{ text: 'Set the compute limit and the priority fee', type: 'text' }],
+                    },
+                    { instructions: [5, 6], segments: [{ text: 'Created a temporary token account', type: 'text' }] },
+                    { instructions: [7], segments: [{ text: 'Called the pool to swap, which failed', type: 'text' }] },
+                    {
+                        instructions: [8],
+                        segments: [{ text: 'Would have closed the temporary account', type: 'text' }],
+                    },
+                ],
             },
             status: 'ready',
         },

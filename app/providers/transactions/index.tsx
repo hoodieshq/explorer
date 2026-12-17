@@ -8,12 +8,14 @@ import { useCluster } from '@providers/cluster';
 import { signature as createSignature } from '@solana/kit';
 import type { SignatureResult, TransactionConfirmationStatus, TransactionSignature } from '@solana/web3.js';
 import { Cluster } from '@utils/cluster';
+import { useAtomValue } from 'jotai';
 import React from 'react';
 
 import { withNumbersInsteadOfBigInts } from '@/app/shared/lib/bigint-to-number';
 import { Logger } from '@/app/shared/lib/logger';
 
 import { DetailsProvider } from './parsed';
+import { getPretendError, getPretendFailure, pretendFailureAtom } from './pretend-failure';
 import { RawDetailsProvider } from './raw';
 
 export { useTransactionDetails } from './parsed';
@@ -124,7 +126,15 @@ export function useTransactionStatus(
         throw new Error(`useTransactionStatus must be used within a TransactionsProvider`);
     }
 
-    return useCacheEntry(context.entries, signature);
+    const entry = useCacheEntry(context.entries, signature);
+    // REVIEW(HOO-1701): a sample success shown as its failure.
+    const pretended = useAtomValue(pretendFailureAtom);
+    const failure = pretended === signature ? getPretendFailure(signature) : undefined;
+    return React.useMemo(() => {
+        const info = entry?.data?.info;
+        if (!failure || !entry?.data || !info) return entry;
+        return { ...entry, data: { ...entry.data, info: { ...info, result: { err: getPretendError(failure) } } } };
+    }, [entry, failure]);
 }
 
 export function useFetchTransactionStatus() {

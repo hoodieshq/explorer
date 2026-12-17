@@ -1,5 +1,6 @@
 'use client';
 
+import { cva } from 'class-variance-authority';
 import React, { useCallback, useMemo } from 'react';
 
 import { cn } from '@/app/components/shared/utils';
@@ -30,6 +31,11 @@ export type BaseNavigationTabsProps = {
      */
     scrollSpy?: boolean;
     sticky?: boolean | undefined;
+    /**
+     * The pinned bar's ground. `page` fills it always; `clear` lets what lies behind show through until the bar sticks,
+     * then fills it, so the content scrolling under it does not (REVIEW(HOO-1701): layout 10's hero light).
+     */
+    ground?: 'page' | 'clear' | undefined;
     tabs: NavigationTab[];
 };
 
@@ -44,6 +50,7 @@ export function BaseNavigationTabs({
     disabledHint,
     scrollSpy,
     sticky,
+    ground = 'page',
 }: BaseNavigationTabsProps) {
     const isSticky = scrollSpy || Boolean(sticky);
     const { registeredTabs, registerTab, unregisterTab } = useTabRegistration();
@@ -133,18 +140,7 @@ export function BaseNavigationTabs({
 
     if (isSticky) {
         return (
-            <div
-                ref={wrapperRef}
-                className={cn(
-                    'sticky top-0 z-10',
-                    'ml-[calc(50%-50vw)] mr-[calc(50%-50vw)]',
-                    'pl-[calc(50vw-50%)] pr-[calc(50vw-50%)]',
-                    'overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
-                    'transition-[box-shadow] duration-200',
-                    'bg-heavy-metal-900',
-                    stuck && 'shadow-[0_6px_16px_rgba(0,0,0,0.45)]',
-                )}
-            >
+            <div ref={wrapperRef} className={stickyBarVariants({ ground, stuck })}>
                 {tabBar}
             </div>
         );
@@ -152,3 +148,20 @@ export function BaseNavigationTabs({
 
     return tabBar;
 }
+
+const stickyBarVariants = cva(
+    [
+        'sticky top-0 z-10',
+        'ml-[calc(50%-50vw)] mr-[calc(50%-50vw)]',
+        'pl-[calc(50vw-50%)] pr-[calc(50vw-50%)]',
+        'overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        'transition-[box-shadow,background-color] duration-200',
+    ],
+    {
+        compoundVariants: [{ class: 'bg-heavy-metal-900', ground: 'clear', stuck: true }],
+        variants: {
+            ground: { clear: '', page: 'bg-heavy-metal-900' },
+            stuck: { false: '', true: 'shadow-[0_6px_16px_rgba(0,0,0,0.45)]' },
+        },
+    },
+);

@@ -20,14 +20,17 @@ function arrange({
     version = 0 as number | 'legacy',
 } = {}) {
     vi.mocked(useCluster).mockReturnValue({ cluster } as ReturnType<typeof useCluster>);
-    vi.mocked(useTransactionStatus).mockReturnValue({ data: { info: { confirmations } } } as ReturnType<
-        typeof useTransactionStatus
-    >);
+    vi.mocked(useTransactionStatus).mockReturnValue({
+        data: { info: { confirmations, result: { err: null } } },
+    } as ReturnType<typeof useTransactionStatus>);
     vi.mocked(useTransactionDetails).mockReturnValue({
-        data: { transactionWithMeta: { transaction: { message: { instructions: [{}, {}] } }, version } },
+        data: { transactionWithMeta: { transaction: { message: { instructions: [PROGRAM, PROGRAM] } }, version } },
     } as ReturnType<typeof useTransactionDetails>);
     return render(<TransactionExplanation signature={SIGNATURE} />);
 }
+
+// An instruction as the page reads it: the answer names its program beside the step's number.
+const PROGRAM = { programId: { toBase58: () => 'ComputeBudget111111111111111111111111111111' } };
 
 function respondWith(body: unknown) {
     mocks.fetch.mockResolvedValue(Response.json(body));
@@ -79,6 +82,32 @@ describe('TransactionExplanation', () => {
         ]);
     });
 
+    it('should fold the answer into an Explanation button, and show it again with no second request', async () => {
+        respondWith({
+            explanation: {
+                failure: null,
+                headline: [{ text: 'Sent SOL', type: 'text' }],
+                kind: 'transfer',
+                note: null,
+                steps: [],
+            },
+            status: 'ok',
+        });
+        arrange();
+
+        await userEvent.click(screen.getByRole('button', { name: 'Explain' }));
+        expect(await screen.findByText('Sent SOL')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Explanation' })).toBeInTheDocument();
+
+        // The inline layout folds an answer with a Collapse button under it.
+        await userEvent.click(screen.getByRole('button', { name: 'Collapse' }));
+        expect(screen.queryByText('Sent SOL')).toBeNull();
+
+        await userEvent.click(screen.getByRole('button', { name: 'Explanation' }));
+        expect(await screen.findByText('Sent SOL')).toBeInTheDocument();
+        expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    });
+
     it('should show the reason of a rejected answer and send it with the signature', async () => {
         respondWith({ status: 'rejected' });
         arrange();
@@ -86,7 +115,7 @@ describe('TransactionExplanation', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Explain' }));
 
         expect(await screen.findByText('The Explorer could not explain this transaction.')).toBeInTheDocument();
-        expect(screen.queryByRole('button')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
         expect(mocks.gtag).toHaveBeenLastCalledWith('event', 'txexp_failed', {
             reason: 'rejected',
             signature: SIGNATURE,

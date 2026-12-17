@@ -36,4 +36,11 @@ describe('ProgramLogs', () => {
         expect(screen.queryByRole('link')).not.toBeInTheDocument();
         expect(screen.getAllByText('Instruction')).toHaveLength(2);
     });
+
+    it('should number a part of the log from its first instruction and link it to that instruction card', () => {
+        render(<ProgramLogs rows={[ROW]} instructions={[{ programId: PROGRAM_ID }]} start={2} />);
+
+        expect(screen.getByText('#3')).toBeInTheDocument();
+        expect(screen.getByRole('link')).toHaveAttribute('href', '#ix-3');
+    });
 });

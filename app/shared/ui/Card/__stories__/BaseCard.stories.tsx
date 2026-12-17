@@ -31,6 +31,17 @@ export const DashkitDefault: Story = {
     ),
 };
 
+export const DashkitFailedTone: Story = {
+    args: { tone: 'failed', ui: 'dashkit' },
+    render: args => (
+        <BaseCard {...args}>
+            <BaseCardBody>
+                <p className="m-0">A card that reports a failure, with its border tinted red.</p>
+            </BaseCardBody>
+        </BaseCard>
+    ),
+};
+
 export const DashkitHeaderBodyFooter: Story = {
     args: { ui: 'dashkit' },
     render: args => (

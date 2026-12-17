@@ -13,8 +13,10 @@ const cardVariants = cva(['relative flex min-w-0 flex-col break-words'], {
         { class: 'px-6 py-2.5', ui: 'tw', variant: 'default' },
         { class: 'px-3 py-2', ui: 'tw', variant: 'narrow' },
         { class: '', ui: 'tw', variant: 'tight' },
+        { class: 'border-outer-space-800', tone: 'default', ui: 'dashkit' },
+        { class: 'border-heavy-metal-950', tone: 'default', ui: 'tw' },
     ],
-    defaultVariants: { flex: 'default', marginBottom: 'default', ui: 'tw', variant: 'default' },
+    defaultVariants: { flex: 'default', marginBottom: 'default', tone: 'default', ui: 'tw', variant: 'default' },
     variants: {
         flex: {
             default: '',
@@ -26,9 +28,14 @@ const cardVariants = cva(['relative flex min-w-0 flex-col break-words'], {
             none: 'mb-0',
             sm: 'mb-2',
         },
+        // `failed` tints the border toward the red failures are written in (red-400), for a card that reports one.
+        tone: {
+            default: '',
+            failed: 'border-[color-mix(in_oklab,#f87171_40%,oklch(33.501%_0.01351_189.14))]',
+        },
         ui: {
-            dashkit: 'rounded-lg border border-solid border-outer-space-800 bg-dk-gray-800-dark shadow-dk-card',
-            tw: 'rounded-xl border border-solid border-heavy-metal-950 bg-heavy-metal-800 text-neutral-200',
+            dashkit: 'rounded-lg border border-solid bg-dk-gray-800-dark shadow-dk-card',
+            tw: 'rounded-xl border border-solid bg-heavy-metal-800 text-neutral-200',
         },
         // Card-level padding; only meaningful when ui="tw" (matches the legacy OKLCH Card's `variant` prop).
         // For ui="dashkit", padding lives on <BaseCardBody> per dashkit's `.card-body` convention.
@@ -43,10 +50,10 @@ const cardVariants = cva(['relative flex min-w-0 flex-col break-words'], {
 export interface BaseCardProps extends React.HTMLAttributes<HTMLDivElement>, VariantProps<typeof cardVariants> {}
 
 const BaseCard = React.forwardRef<HTMLDivElement, BaseCardProps>(
-    ({ className, flex, marginBottom, ui, variant, ...props }, ref) => (
+    ({ className, flex, marginBottom, tone, ui, variant, ...props }, ref) => (
         <div
             ref={ref}
-            className={cnPrefixed(cardVariants({ flex, marginBottom, ui, variant }), className)}
+            className={cnPrefixed(cardVariants({ flex, marginBottom, tone, ui, variant }), className)}
             {...props}
         />
     ),

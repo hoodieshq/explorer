@@ -10,7 +10,9 @@ import { transactionOutcomeAnalytics } from '@/app/shared/lib/analytics';
 
 import {
     getFailedProgramAddress,
+    getInvokedPrograms,
     getOutcomeSummary,
+    type InvokedProgram,
     type OutcomeSummary,
     toOutcomeClass,
 } from '../lib/outcome-summary';
@@ -23,12 +25,12 @@ export function useOutcomeSummary({
     signature: string;
     info: TransactionStatusInfo | undefined;
     details: CacheEntry<Details> | undefined;
-}): OutcomeSummary {
+}): { outcome: OutcomeSummary; programs: InvokedProgram[] } {
     const { cluster, url } = useCluster();
     const transactionWithMeta = details?.data?.transactionWithMeta ?? undefined;
     const err = info?.result.err;
 
-    const { instructions, idlNamesSettled } = useTransactionInstructionNames(transactionWithMeta);
+    const { instructions } = useTransactionInstructionNames(transactionWithMeta);
 
     const failedProgramIds = useMemo(() => {
         const failedProgramAddress = err ? getFailedProgramAddress(transactionWithMeta) : undefined;
@@ -42,7 +44,7 @@ export function useOutcomeSummary({
     );
 
     const detailsSettled = details?.status === FetchStatus.Fetched || details?.status === FetchStatus.FetchFailed;
-    const settled = info !== undefined && detailsSettled && idlNamesSettled && errorNamesSettled;
+    const settled = info !== undefined && detailsSettled && errorNamesSettled;
     const outcomeClass = toOutcomeClass(outcome);
     const version = transactionWithMeta?.version;
     const trackedSignatureRef = useRef<string>(undefined);
@@ -52,5 +54,7 @@ export function useOutcomeSummary({
         transactionOutcomeAnalytics.trackViewed(outcomeClass, version);
     }, [settled, signature, outcomeClass, version]);
 
-    return outcome;
+    const programs = useMemo(() => getInvokedPrograms(instructions), [instructions]);
+
+    return { outcome, programs };
 }

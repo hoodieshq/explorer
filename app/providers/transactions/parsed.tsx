@@ -7,9 +7,12 @@ import { useCacheEntry } from '@providers/cache-entry';
 import { useCluster } from '@providers/cluster';
 import type { TransactionSignature } from '@solana/web3.js';
 import { Cluster } from '@utils/cluster';
+import { useAtomValue } from 'jotai';
 import React from 'react';
 
 import { Logger } from '@/app/shared/lib/logger';
+
+import { getPretendFailure, pretendFailed, pretendFailureAtom } from './pretend-failure';
 
 export interface Details {
     transactionWithMeta?: TransactionWithMeta | null | undefined;
@@ -89,7 +92,15 @@ export function useTransactionDetails(
         throw new Error(`useTransactionDetails must be used within a TransactionsProvider`);
     }
 
-    return useCacheEntry(context.entries, signature);
+    const entry = useCacheEntry(context.entries, signature);
+    // REVIEW(HOO-1701): a sample success shown as its failure.
+    const pretended = useAtomValue(pretendFailureAtom);
+    const failure = pretended === signature ? getPretendFailure(signature) : undefined;
+    return React.useMemo(() => {
+        const transactionWithMeta = entry?.data?.transactionWithMeta;
+        if (!failure || !entry?.data || !transactionWithMeta) return entry;
+        return { ...entry, data: { ...entry.data, transactionWithMeta: pretendFailed(transactionWithMeta, failure) } };
+    }, [entry, failure]);
 }
 
 export type TransactionDetailsCache = {

@@ -5,6 +5,7 @@ import { AlertTriangle, Check, Circle, Code, ExternalLink, type Icon, Info, Lock
 import { expect, within } from 'storybook/test';
 
 import { Badge, badgeVariants } from './badge';
+import { Button } from './button';
 
 type BadgeSize = NonNullable<VariantProps<typeof badgeVariants>['size']>;
 type BadgeAs = NonNullable<VariantProps<typeof badgeVariants>['as']>;
@@ -90,6 +91,29 @@ export const AllSizes: Story = {
                     Size {size}
                 </Badge>
             ))}
+        </div>
+    ),
+};
+
+// `control` matches a size="sm" Button standing next to it: the same height and corners.
+export const ControlSize: Story = {
+    render: () => (
+        <div className="flex items-center gap-3">
+            <Badge size="control" tone="soft" variant="success">
+                Success
+            </Badge>
+            <Badge size="control" tone="original" variant="danger">
+                Error
+            </Badge>
+            <Badge size="control" tone="solid" variant="success">
+                Success
+            </Badge>
+            <Badge size="control" tone="solid" variant="danger">
+                Error
+            </Badge>
+            <Button variant="outline" size="sm">
+                Download
+            </Button>
         </div>
     ),
 };

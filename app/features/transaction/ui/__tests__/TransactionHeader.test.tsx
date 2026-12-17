@@ -5,8 +5,6 @@ import { mockParsedTransactionDetails, mockTransactionStatus } from '@storybook-
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 
 import { swrWrapper } from '@/app/__tests__/swr-hook';
-import { invariant } from '@/app/shared/lib/invariant';
-import { AutoRefresh } from '@/app/shared/lib/use-auto-refresh';
 
 import {
     DEFAULT_SIGNATURE,
@@ -20,7 +18,7 @@ import {
     TOKEN_MINT,
 } from '../__fixtures__/transaction';
 import { withTransactionProviders } from '../__fixtures__/withTransactionProviders';
-import { SummaryCard } from '../SummaryCard';
+import { TransactionHeader } from '../TransactionHeader';
 
 vi.mock('next/navigation', () => import('@/app/__tests__/next-navigation'));
 
@@ -29,7 +27,7 @@ const mocks = vi.hoisted(() => ({ fetch: vi.fn(), gtag: vi.fn() }));
 const UNNAMED_PROGRAM = new PublicKey('pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA');
 const CALLED_PROGRAM = 'whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc';
 const BASE_TX = MOCK_PARSED_TX.data?.transactionWithMeta as ParsedTransactionWithMeta;
-const TRANSFER = BASE_TX.transaction.message.instructions[0];
+const MEMO_PROGRAM = new PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr');
 const UNNAMED_INSTRUCTION = { accounts: [], data: '3Bxs4h24hBtQy9rw', programId: UNNAMED_PROGRAM };
 
 beforeEach(() => {
@@ -45,38 +43,41 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-describe('SummaryCard outcome row', () => {
-    it('should state the failed instruction and its error in the Outcome row, and keep only the badge in Status', async () => {
-        renderSummary({ parsed: MOCK_FAILED_TX, status: MOCK_FAILED_STATUS });
+describe('TransactionHeader', () => {
+    it('should title a failed transaction by what it set out to do and state the failed instruction and its error under the title', async () => {
+        renderHeader({ parsed: MOCK_FAILED_TX, status: MOCK_FAILED_STATUS });
 
-        expect(await findRow('Outcome')).toHaveTextContent(
-            'Failed at #1, System Program: Transfer: generic instruction error',
-        );
-        expect((await findRow('Status')).textContent).toBe('StatusError');
+        expect(await findTitle('Transfer failed')).toBeInTheDocument();
+        expect(header()).toHaveTextContent('Instruction 1: generic instruction error. Only the fee was charged.');
     });
 
     it('should state the error from the status alone while the details fetch is open', async () => {
-        renderSummary({ parsed: { status: FetchStatus.Fetching }, status: MOCK_FAILED_STATUS });
+        renderHeader({ parsed: { status: FetchStatus.Fetching }, status: MOCK_FAILED_STATUS });
 
-        expect(await findRow('Outcome')).toHaveTextContent('Failed at #1: generic instruction error');
+        expect(await findTitle('Transaction failed')).toBeInTheDocument();
+        expect(header()).toHaveTextContent('Instruction 1: generic instruction error.');
     });
 
-    it('should render no Outcome row for a successful transaction while the details fetch is open', async () => {
-        renderSummary({ parsed: { status: FetchStatus.Fetching } });
+    it('should show a skeleton and no title for a successful transaction while the details fetch is open', async () => {
+        renderHeader({ parsed: { status: FetchStatus.Fetching } });
 
-        expect(await screen.findByText('Signature')).toBeInTheDocument();
-        expect(screen.queryByText('Outcome')).not.toBeInTheDocument();
+        expect(await screen.findByRole('banner', { busy: true })).toBeInTheDocument();
+        expect(screen.queryByRole('heading')).not.toBeInTheDocument();
         expect(mocks.gtag).not.toHaveBeenCalled();
     });
 
-    it('should state the SOL that the fee payer paid beyond the fee, and the instruction', async () => {
-        renderSummary();
+    it('should state the SOL that the fee payer sent beyond the fee, its recipient and the programs', async () => {
+        renderHeader();
 
-        expect(await findRow('Outcome')).toHaveTextContent('Paid -◎0.000005. System Program: Transfer');
+        const short = `${RECIPIENT.toBase58().slice(0, 4)}…${RECIPIENT.toBase58().slice(-4)}`;
+        expect(await findTitle(`Sent 0.000005 SOL to ${short}`)).toBeInTheDocument();
+        expect(within(header()).getByText('Programs')).toBeInTheDocument();
+        expect(within(header()).getByRole('link', { name: 'System Program' })).toBeInTheDocument();
+        expect(linkTargets(header())).toContainEqual(expect.stringContaining(`/address/${RECIPIENT.toBase58()}`));
     });
 
-    it('should show a token amount with the link of its mint, and name a subject that is not the fee payer', async () => {
-        renderSummary({
+    it('should tell the outcome of a signer that is not the fee payer, with the link of the mint', async () => {
+        renderHeader({
             parsed: transaction({
                 accountKeys: [
                     { pubkey: FEE_PAYER, signer: true },
@@ -88,28 +89,12 @@ describe('SummaryCard outcome row', () => {
             }),
         });
 
-        const row = await findRow('Outcome');
-        expect(row).toHaveTextContent('received +1');
-        expect(linkTargets(row)).toContainEqual(expect.stringContaining(`/address/${RECIPIENT.toBase58()}`));
-        expect(linkTargets(row)).toContainEqual(expect.stringContaining(`/address/${TOKEN_MINT.toBase58()}`));
+        expect(await findTitle(name => name.startsWith('Received 1 '))).toBeInTheDocument();
+        expect(linkTargets(header())).toContainEqual(expect.stringContaining(`/address/${TOKEN_MINT.toBase58()}`));
     });
 
-    it('should list three instructions and the count of the others', async () => {
-        renderSummary({
-            parsed: transaction({
-                instructions: [TRANSFER, TRANSFER, TRANSFER, TRANSFER, TRANSFER],
-                postBalances: [999_995_000, 0, 0, 1],
-            }),
-        });
-
-        const row = await findRow('Outcome');
-        expect(row).toHaveTextContent(
-            'Called System Program: Transfer, System Program: Transfer, System Program: Transfer and 2 more',
-        );
-    });
-
-    it('should link the program address of an instruction that no name source names', async () => {
-        renderSummary({
+    it('should title a transaction that moved nothing as signed, and link a program that no name source names', async () => {
+        renderHeader({
             parsed: transaction({
                 accountKeys: [...BASE_TX.transaction.message.accountKeys, { pubkey: UNNAMED_PROGRAM, signer: false }],
                 instructions: [UNNAMED_INSTRUCTION],
@@ -118,21 +103,20 @@ describe('SummaryCard outcome row', () => {
             }),
         });
 
-        const row = await findRow('Outcome');
-        expect(row).toHaveTextContent('OutcomeCalled');
-        expect(linkTargets(row)).toContainEqual(expect.stringContaining(`/address/${UNNAMED_PROGRAM.toBase58()}`));
+        expect(await findTitle('Signed a transaction')).toBeInTheDocument();
+        expect(linkTargets(header())).toContainEqual(expect.stringContaining(`/address/${UNNAMED_PROGRAM.toBase58()}`));
         await waitFor(() =>
             expect(mocks.gtag).toHaveBeenCalledWith(
                 'event',
                 'tx_outcome_viewed',
-                expect.objectContaining({ outcome_class: 'calls-unnamed' }),
+                expect.objectContaining({ outcome_class: 'signed' }),
             ),
         );
     });
 
     it('should show the markup of an AnchorError message as characters', async () => {
         const err = { InstructionError: [0, { Custom: 6040 }] };
-        renderSummary({
+        renderHeader({
             parsed: transaction({
                 err,
                 logMessages: [
@@ -142,23 +126,52 @@ describe('SummaryCard outcome row', () => {
             status: mockTransactionStatus({ err }),
         });
 
-        const row = await findRow('Outcome');
-        expect(row).toHaveTextContent('Slippage. <a href="https://example.com">claim</a>.');
-        expect(linkTargets(row)).not.toContain('https://example.com');
+        await findTitle('Transfer failed');
+        expect(header()).toHaveTextContent('Slippage. <a href="https://example.com">claim</a>.');
+        expect(linkTargets(header())).not.toContain('https://example.com');
     });
 
     it('should link the account of an InsufficientFundsForRent error', async () => {
         const err = { InsufficientFundsForRent: { account_index: 1 } };
-        renderSummary({ parsed: transaction({ err }), status: mockTransactionStatus({ err }) });
+        renderHeader({ parsed: transaction({ err }), status: mockTransactionStatus({ err }) });
 
-        const row = await findRow('Outcome');
-        expect(row).toHaveTextContent('Failed: InsufficientFundsForRent');
-        expect(linkTargets(row)).toContainEqual(expect.stringContaining(`/address/${RECIPIENT.toBase58()}`));
+        await findTitle('Transfer failed');
+        expect(header()).toHaveTextContent('InsufficientFundsForRent');
+        expect(linkTargets(header())).toContainEqual(expect.stringContaining(`/address/${RECIPIENT.toBase58()}`));
+    });
+
+    it('should render the action under the title', async () => {
+        renderHeader({ action: <button type="button">Explain</button> });
+
+        await findTitle(name => name.startsWith('Sent 0.000005 SOL to '));
+        expect(within(header()).getByRole('button', { name: 'Explain' })).toBeInTheDocument();
+    });
+
+    it('should close the header with the memo of the transaction', async () => {
+        renderHeader({
+            parsed: transaction({
+                instructions: [
+                    ...BASE_TX.transaction.message.instructions,
+                    { parsed: 'PAYOUT-EX-1', program: 'spl-memo', programId: MEMO_PROGRAM },
+                ],
+            }),
+        });
+
+        await findTitle(name => name.startsWith('Sent 0.000005 SOL to '));
+        expect(within(header()).getByText('Memo')).toBeInTheDocument();
+        expect(within(header()).getByText('PAYOUT-EX-1')).toBeInTheDocument();
+    });
+
+    it('should show no memo for a transaction without one', async () => {
+        renderHeader();
+
+        await findTitle(name => name.startsWith('Sent 0.000005 SOL to '));
+        expect(within(header()).queryByText('Memo')).toBeNull();
     });
 
     describe('GA4 event', () => {
         it('should send one event with the class and the version, and none when the details load again', async () => {
-            const { parsedEntries, rerender } = renderSummary({ parsed: MOCK_FAILED_TX, status: MOCK_FAILED_STATUS });
+            const { parsedEntries, rerender } = renderHeader({ parsed: MOCK_FAILED_TX, status: MOCK_FAILED_STATUS });
 
             await waitFor(() => expect(mocks.gtag).toHaveBeenCalledTimes(1));
             expect(mocks.gtag).toHaveBeenCalledWith('event', 'tx_outcome_viewed', {
@@ -167,16 +180,16 @@ describe('SummaryCard outcome row', () => {
             });
 
             parsedEntries[DEFAULT_SIGNATURE] = { status: FetchStatus.Fetching };
-            rerender(<SummaryCard signature={DEFAULT_SIGNATURE} autoRefresh={AutoRefresh.Inactive} />);
+            rerender(<TransactionHeader signature={DEFAULT_SIGNATURE} />);
             parsedEntries[DEFAULT_SIGNATURE] = MOCK_FAILED_TX;
-            rerender(<SummaryCard signature={DEFAULT_SIGNATURE} autoRefresh={AutoRefresh.Inactive} />);
+            rerender(<TransactionHeader signature={DEFAULT_SIGNATURE} />);
 
-            expect(await findRow('Outcome')).toBeInTheDocument();
+            expect(await findTitle('Transfer failed')).toBeInTheDocument();
             expect(mocks.gtag).toHaveBeenCalledTimes(1);
         });
 
         it('should send the class unknown when the details hold no transaction', async () => {
-            renderSummary({ parsed: mockParsedTransactionDetails() });
+            renderHeader({ parsed: mockParsedTransactionDetails() });
 
             await waitFor(() =>
                 expect(mocks.gtag).toHaveBeenCalledWith('event', 'tx_outcome_viewed', {
@@ -184,23 +197,24 @@ describe('SummaryCard outcome row', () => {
                     transaction_version: undefined,
                 }),
             );
-            expect(screen.queryByText('Outcome')).not.toBeInTheDocument();
+            expect(screen.queryByRole('heading')).not.toBeInTheDocument();
         });
 
         it('should send no event for a signature that has no status', async () => {
-            renderSummary({
+            renderHeader({
                 parsed: mockParsedTransactionDetails(),
                 status: { data: { info: null, signature: DEFAULT_SIGNATURE }, status: FetchStatus.Fetched },
             });
 
-            expect(await screen.findByText('Not Found')).toBeInTheDocument();
+            expect(await screen.findByRole('banner', { busy: false })).toBeInTheDocument();
+            expect(screen.queryByRole('heading')).not.toBeInTheDocument();
             expect(mocks.gtag).not.toHaveBeenCalled();
         });
 
         it('should wait for the IDL of a called program that failed, then send the class of the named error', async () => {
             const respondFor = deferIdlResponses();
             const err = { InstructionError: [0, { Custom: 6001 }] };
-            renderSummary({
+            renderHeader({
                 parsed: transaction({
                     accountKeys: [
                         ...BASE_TX.transaction.message.accountKeys,
@@ -218,7 +232,8 @@ describe('SummaryCard outcome row', () => {
                 status: mockTransactionStatus({ err }),
             });
 
-            expect(await findRow('Outcome')).toHaveTextContent('custom error 6001');
+            await findTitle('Swap failed');
+            expect(header()).toHaveTextContent('custom error 6001');
             await respondFor(UNNAMED_PROGRAM.toBase58(), {});
             expect(mocks.gtag).not.toHaveBeenCalled();
 
@@ -230,13 +245,13 @@ describe('SummaryCard outcome row', () => {
                 'tx_outcome_viewed',
                 expect.objectContaining({ outcome_class: 'program-error-named' }),
             );
-            expect(await findRow('Outcome')).toHaveTextContent('InvalidTick');
+            await waitFor(() => expect(header()).toHaveTextContent('InvalidTick'));
         });
 
         it('should send the class of the custom code when the IDL fetch fails', async () => {
             mocks.fetch.mockResolvedValue({ ok: false, status: 502 });
             const err = { InstructionError: [0, { Custom: 6001 }] };
-            renderSummary({
+            renderHeader({
                 parsed: transaction({
                     accountKeys: [
                         ...BASE_TX.transaction.message.accountKeys,
@@ -260,9 +275,9 @@ describe('SummaryCard outcome row', () => {
             );
         });
 
-        it('should wait for the IDL names of the instructions, then send the class of the named call', async () => {
-            const respondFor = deferIdlResponses();
-            renderSummary({
+        it('should send the event without waiting for the IDL names of the instructions', async () => {
+            deferIdlResponses();
+            renderHeader({
                 parsed: transaction({
                     accountKeys: [
                         ...BASE_TX.transaction.message.accountKeys,
@@ -274,32 +289,27 @@ describe('SummaryCard outcome row', () => {
                 }),
             });
 
-            expect(await findRow('Outcome')).toHaveTextContent('Called');
-            expect(mocks.gtag).not.toHaveBeenCalled();
-
-            await respondFor(UNNAMED_PROGRAM.toBase58(), { anchor: { metadata: { name: 'pump_amm' } } });
-
             await waitFor(() =>
                 expect(mocks.gtag).toHaveBeenCalledWith(
                     'event',
                     'tx_outcome_viewed',
-                    expect.objectContaining({ outcome_class: 'calls-named' }),
+                    expect.objectContaining({ outcome_class: 'signed' }),
                 ),
             );
-            expect(mocks.gtag).toHaveBeenCalledTimes(1);
         });
     });
 });
 
-function renderSummary({
+function renderHeader({
     parsed = MOCK_PARSED_TX,
     status = MOCK_STATUS,
-}: { parsed?: typeof MOCK_PARSED_TX; status?: typeof MOCK_STATUS } = {}) {
+    action,
+}: { parsed?: typeof MOCK_PARSED_TX; status?: typeof MOCK_STATUS; action?: React.ReactNode } = {}) {
     const parsedEntries = { [DEFAULT_SIGNATURE]: parsed };
     const Providers = withTransactionProviders(parsedEntries, { [DEFAULT_SIGNATURE]: status });
     const Swr = swrWrapper({ dedupingInterval: 0, shouldRetryOnError: false });
 
-    const view = render(<SummaryCard signature={DEFAULT_SIGNATURE} autoRefresh={AutoRefresh.Inactive} />, {
+    const view = render(<TransactionHeader signature={DEFAULT_SIGNATURE} action={action} />, {
         wrapper: ({ children }) => (
             <Swr>
                 <Providers>{children}</Providers>
@@ -322,11 +332,14 @@ function deferIdlResponses(): (programAddress: string, idls: unknown) => Promise
     };
 }
 
-async function findRow(label: string): Promise<HTMLElement> {
-    // eslint-disable-next-line testing-library/no-node-access -- a key-value row has no role to query
-    const row = (await screen.findByText(label)).parentElement;
-    invariant(row, `the ${label} label has no row`);
-    return row;
+// The title ties its phrases with no-break spaces; the checks read it with plain ones.
+function findTitle(name: string | ((accessibleName: string) => boolean)): Promise<HTMLElement> {
+    const matches = typeof name === 'string' ? (title: string) => title === name : name;
+    return screen.findByRole('heading', { level: 1, name: title => matches(title.replaceAll('\u00A0', ' ')) });
+}
+
+function header(): HTMLElement {
+    return screen.getByRole('banner');
 }
 
 function linkTargets(row: HTMLElement): (string | null)[] {

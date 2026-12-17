@@ -70,6 +70,16 @@ export const Default: Story = {
     },
 };
 
+// A pinned bar that lets the ground behind it show until it sticks; in the app, layout 10's hero light.
+export const ClearGround: Story = {
+    args: { activeValue: '', ground: 'clear', sticky: true, tabs: BLOCK_TABS },
+    render: args => (
+        <div style={{ background: 'linear-gradient(180deg, rgb(11 110 82 / 0.55), transparent)', paddingTop: 48 }}>
+            <BaseNavigationTabs {...args} />
+        </div>
+    ),
+};
+
 export const ManyTabs: Story = {
     args: {
         activeValue: 'transfers',

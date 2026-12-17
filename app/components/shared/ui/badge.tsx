@@ -23,7 +23,10 @@ const badgeVariants = cva([], {
             ),
             ui: 'tw',
         },
-        { as: 'badge', class: 'rounded-md', ui: 'tw' },
+        { as: 'badge', class: 'rounded-md', size: ['xs', 'sm', 'md', 'lg'], ui: 'tw' },
+        // `control` stands beside a size="sm" Button and takes its height and corners, so the two read as a row; its
+        // text is a step larger than the button's, as a status reads before the actions next to it.
+        { class: 'h-7 rounded px-2 text-[0.8125rem]', size: 'control', ui: 'tw' },
         { as: 'link', class: 'rounded-sm', size: 'xs', ui: 'tw' },
         {
             as: 'link',
@@ -226,6 +229,13 @@ const badgeVariants = cva([], {
             ui: 'dashkit',
             variant: 'dark',
         },
+        // tw / tone="solid": a filled badge that holds on a coloured ground, as on layout 10's hero (REVIEW(HOO-1701)).
+        { class: 'border-transparent bg-green-400 text-green-900', tone: 'solid', ui: 'tw', variant: 'success' },
+        { class: 'border-transparent bg-fuchsia-400 text-fuchsia-950', tone: 'solid', ui: 'tw', variant: 'warning' },
+        { class: 'border-transparent bg-red-400 text-red-950', tone: 'solid', ui: 'tw', variant: 'danger' },
+        // dashkit / tone="original" danger: the tw red in the dashkit badge's size, for a transaction's failure in the
+        // header layouts, where the soft danger's purple read as a warning (REVIEW(HOO-1701)).
+        { class: 'bg-red-950 text-red-400', tone: 'original', ui: 'dashkit', variant: 'danger' },
         { class: 'bg-green-400 text-green-900', tone: 'solid', ui: 'dashkit', variant: 'success' },
         { class: 'bg-teal-400 text-white', tone: 'solid', ui: 'dashkit', variant: 'info' },
         { class: 'bg-fuchsia-400 text-green-900', tone: 'solid', ui: 'dashkit', variant: 'warning' },
@@ -253,7 +263,7 @@ const badgeVariants = cva([], {
         as: { badge: '', link: '' },
         baseline: { false: '', true: '' },
         pill: { false: '', true: '' },
-        size: { lg: '', md: '', sm: '', xs: '' },
+        size: { control: '', lg: '', md: '', sm: '', xs: '' },
         status: { active: '', inactive: '' },
         tone: { original: '', soft: '', solid: '' },
         ui: { dashkit: '', tw: '' },

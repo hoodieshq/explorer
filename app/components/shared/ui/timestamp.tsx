@@ -1,6 +1,7 @@
 'use client';
 
 import { getOwn } from '@shared/lib/object';
+import { cva } from 'class-variance-authority';
 import * as React from 'react';
 import { CheckCircle, ChevronDown, Copy, Star, XCircle } from 'react-feather';
 
@@ -29,6 +30,8 @@ export interface TimestampProps {
     /** Fixed "now" (ms) for the relative label. Omit to use the live clock; supply it to freeze
      *  the relative value (deterministic demos/tests, or one shared clock across many instances). */
     referenceMs?: number;
+    /** `inherit` takes the surrounding text colour for the label and the chevron, for a timestamp on a coloured fill. */
+    ink?: 'page' | 'inherit';
     className?: string;
 }
 
@@ -135,7 +138,14 @@ function useNow(ticking: boolean, fixed: number | undefined): number | undefined
  * individually copyable and pinnable. Pinning a representation makes every Timestamp across
  * Explorer default to it. Use anywhere a timestamp is shown so the presentation stays consistent.
  */
-export function Timestamp({ unixTimestamp, display = 'utc', children, referenceMs, className }: TimestampProps) {
+export function Timestamp({
+    unixTimestamp,
+    display = 'utc',
+    children,
+    referenceMs,
+    ink = 'page',
+    className,
+}: TimestampProps) {
     const pinned = usePinnedTimestampDisplay();
     const effective = pinned ?? display;
     // Tick while the trigger shows a relative label, or while the dropdown is open — its Relative
@@ -173,20 +183,28 @@ export function Timestamp({ unixTimestamp, display = 'utc', children, referenceM
     return (
         <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
+                {/* Inline, not a flex row: a label that wraps would stretch a flex item to the full width and
+                    push the chevron to the far edge. The label's end padding keeps room for the chevron on its
+                    last line, and the chevron pulls back into that room, so it follows the last word and never
+                    breaks onto a line of its own. */}
                 <button
                     type="button"
                     className={cn(
-                        'inline-flex cursor-pointer items-start gap-1 border-0 bg-transparent p-0 leading-snug [text-align:inherit]',
+                        'inline cursor-pointer border-0 bg-transparent p-0 leading-snug [text-align:inherit]',
                         'break-normal font-[family-name:var(--explorer-default-font)]',
-                        'text-neutral-200 hover:text-white',
+                        triggerInkVariants({ ink }),
                         focusRing,
                         className,
                     )}
                 >
-                    <time dateTime={dateTime} className={cn('min-w-0', !children && 'tabular-nums')}>
+                    <time dateTime={dateTime} className={cn('pr-[18px]', !children && 'tabular-nums')}>
                         {children ?? getOwn(labels, effective)}
                     </time>
-                    <ChevronDown size={14} className="mt-0.5 shrink-0 text-neutral-500" />
+                    <ChevronDown
+                        size={14}
+                        aria-hidden
+                        className={cn('-ml-[14px] inline-block align-[-2px]', chevronInkVariants({ ink }))}
+                    />
                 </button>
             </PopoverTrigger>
             <PopoverContent align="start" className="w-80 p-0">
@@ -209,3 +227,11 @@ export function Timestamp({ unixTimestamp, display = 'utc', children, referenceM
         </Popover>
     );
 }
+
+const triggerInkVariants = cva('', {
+    variants: { ink: { inherit: 'text-inherit', page: 'text-neutral-200 hover:text-white' } },
+});
+
+const chevronInkVariants = cva('', {
+    variants: { ink: { inherit: 'text-inherit', page: 'text-neutral-500' } },
+});

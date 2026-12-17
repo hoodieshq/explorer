@@ -8,6 +8,7 @@ import { Slot } from '@components/common/Slot';
 import { SolBalance } from '@components/common/SolBalance';
 import { Badge } from '@components/shared/ui/badge';
 import { Button } from '@components/shared/ui/button';
+import { CollapsibleSection } from '@components/shared/ui/collapsible-section';
 import { RefreshButton } from '@components/shared/ui/refresh-button';
 import { Timestamp } from '@components/shared/ui/timestamp';
 import { estimateRequestedComputeUnitsForParsedTransaction } from '@entities/compute-unit';
@@ -26,7 +27,7 @@ import { useFetchTransactionStatus, useTransactionDetails, useTransactionStatus 
 import type { TransactionVersion } from '@solana/kit';
 import { PACKET_DATA_SIZE, SystemInstruction, SystemProgram } from '@solana/web3.js';
 import { ClusterStatus } from '@utils/cluster';
-import type { SignatureProps } from '@utils/index';
+import { lamportsToSolString, type SignatureProps } from '@utils/index';
 import { intoTransactionInstruction } from '@utils/tx';
 import { useClusterPath } from '@utils/url';
 import Link from 'next/link';
@@ -37,12 +38,20 @@ import { useFetchRawTransaction, useRawTransactionDetails } from '@/app/provider
 import { DownloadDropdown } from '@/app/shared/components/DownloadDropdown';
 import { AutoRefresh, useAutoRefreshInterval, type WithAutoRefreshProp } from '@/app/shared/lib/use-auto-refresh';
 import { V1_TRANSACTION_SIZE_LIMIT } from '@/app/shared/lib/v1-message-bridge';
+import { baseCardVariants } from '@/app/shared/ui/Card';
 import { type KeyValueRowInput, KeyValueRows, TextValue } from '@/app/shared/ui/key-value';
 import { OverviewCard } from '@/app/shared/ui/OverviewCard';
 import { getEpochForSlot } from '@/app/utils/epoch-schedule';
 
-import { useOutcomeSummary } from '../model/use-outcome-summary';
-import { OutcomeValue } from './OutcomeValue';
+import {
+    getFactsInHeader,
+    hasExplainInHead,
+    isExplorer2Pro,
+    isExplorer2Story,
+    useHeaderVariant,
+    useTopStudy,
+} from '../model/header-variant';
+import { FeesDisclosure, type FeesLine } from './header-variants/FeesDisclosure';
 import { TransactionNotFoundCard } from './TransactionNotFoundCard';
 
 export function SummaryCard({ signature, autoRefresh }: SignatureProps & WithAutoRefreshProp) {
@@ -54,6 +63,11 @@ export function SummaryCard({ signature, autoRefresh }: SignatureProps & WithAut
     const { cluster, status: clusterStatus } = useCluster();
     const epochSchedule = useEpochSchedule();
     const inspectPath = useClusterPath({ pathname: `/tx/${signature}/inspect` });
+    // REVIEW(HOO-1701): the header layout decides which rows the header already states.
+    const headerVariant = useHeaderVariant();
+    // REVIEW(HOO-1701): 13.18 says how settled it is here rather than after its status.
+    const topStudy = useTopStudy();
+    const confirmationInTable = hasExplainInHead(headerVariant, topStudy);
     const receiptPath = useClusterPath({
         additionalParams: new URLSearchParams({ view: 'receipt' }),
         pathname: `/tx/${signature}`,
@@ -66,7 +80,6 @@ export function SummaryCard({ signature, autoRefresh }: SignatureProps & WithAut
     const rawVersion = rawDetails?.data?.raw?.version;
     const blockTime = rawDetails?.data?.raw?.blockTime ?? details?.data?.transactionWithMeta?.blockTime ?? undefined;
     const transactionFetchesSucceeded = isFetched(rawDetails) && isFetched(details);
-    const outcome = useOutcomeSummary({ details, info: status?.data?.info ?? undefined, signature });
 
     useEffect(() => {
         if (!rawDetails && clusterStatus === ClusterStatus.Connected) {
@@ -177,8 +190,18 @@ export function SummaryCard({ signature, autoRefresh }: SignatureProps & WithAut
         statusFinality = `${info.confirmations ?? 0} confirmation${info.confirmations === 1 ? '' : 's'}`;
     }
 
+    const simdFeeRow: KeyValueRowInput = fee !== undefined &&
+        feeProjections !== undefined && {
+            label: (
+                <InfoTooltip text="Not active yet. SIMD-0553 would charge a 2,500-lamport inclusion fee to the leader plus a burned resource fee on the cost units a transaction requests, replacing today's flat 5,000-per-signature base fee and leaving the priority fee unchanged. Estimated by swapping this transaction's consumed compute units for its requested limit; the loaded-accounts-data-size term still reflects what it loaded, so each figure is a floor.">
+                    Fee under SIMD-0553
+                </InfoTooltip>
+            ),
+            value: <BaseResourceFeeProjection currentFeeLamports={fee} projections={feeProjections} />,
+        };
+    const inHeader = getFactsInHeader(headerVariant, Boolean(info.result.err));
     const rows: KeyValueRowInput[] = [
-        {
+        !inHeader.has('status') && {
             label: 'Status',
             value: (
                 <Badge ui="dashkit" variant={statusClass}>
@@ -187,17 +210,16 @@ export function SummaryCard({ signature, autoRefresh }: SignatureProps & WithAut
             ),
             valueClassName: 'items-center',
         },
-        outcome.kind !== 'unknown' && {
-            label: 'Outcome',
-            value: <OutcomeValue outcome={outcome} feePayer={feePayer} />,
-        },
         { label: 'Confirmation', value: <TextValue mono={false}>{statusFinality}</TextValue> },
-        { label: 'Signature', value: <Signature signature={signature} alignItems="start" noTruncate /> },
+        !inHeader.has('signature') && {
+            label: 'Signature',
+            value: <Signature signature={signature} alignItems="start" noTruncate />,
+        },
         feePayer && {
             label: 'Fee payer',
             value: <Address pubkey={feePayer} link noTruncate />,
         },
-        { label: 'Slot', value: <Slot slot={info.slot} link /> },
+        !inHeader.has('slot') && { label: 'Slot', value: <Slot slot={info.slot} link /> },
         blockhash && {
             label: isNonce ? (
                 'Nonce'
@@ -208,16 +230,8 @@ export function SummaryCard({ signature, autoRefresh }: SignatureProps & WithAut
             ),
             value: <TextValue>{blockhash}</TextValue>,
         },
-        fee !== undefined && { label: 'Fee', value: <SolBalance lamports={fee} /> },
-        fee !== undefined &&
-            feeProjections !== undefined && {
-                label: (
-                    <InfoTooltip text="Not active yet. SIMD-0553 would charge a 2,500-lamport inclusion fee to the leader plus a burned resource fee on the cost units a transaction requests, replacing today's flat 5,000-per-signature base fee and leaving the priority fee unchanged. Estimated by swapping this transaction's consumed compute units for its requested limit; the loaded-accounts-data-size term still reflects what it loaded, so each figure is a floor.">
-                        Fee under SIMD-0553
-                    </InfoTooltip>
-                ),
-                value: <BaseResourceFeeProjection currentFeeLamports={fee} projections={feeProjections} />,
-            },
+        fee !== undefined && !inHeader.has('fee') && { label: 'Fee', value: <SolBalance lamports={fee} /> },
+        simdFeeRow,
         costUnits !== undefined && {
             label: 'Transaction cost',
             value: <TextValue mono={false}>{costUnits.toLocaleString('en-US')}</TextValue>,
@@ -275,12 +289,14 @@ export function SummaryCard({ signature, autoRefresh }: SignatureProps & WithAut
             ),
             valueClassName: 'flex-wrap items-baseline gap-x-2',
         },
-        blockTime !== undefined && {
-            label: 'Timestamp',
-            value: <Timestamp unixTimestamp={blockTime} />,
-        },
+        blockTime !== undefined &&
+            !inHeader.has('timestamp') && {
+                label: 'Timestamp',
+                value: <Timestamp unixTimestamp={blockTime} />,
+            },
         blockTime === undefined &&
-            transactionFetchesSucceeded && {
+            transactionFetchesSucceeded &&
+            !inHeader.has('timestamp') && {
                 label: 'Timestamp',
                 value: (
                     <InfoTooltip bottom text="Timestamps are only available for confirmed blocks">
@@ -290,45 +306,190 @@ export function SummaryCard({ signature, autoRefresh }: SignatureProps & WithAut
             },
     ];
 
+    const actions = (
+        <div className="flex shrink-0 gap-1">
+            <ViewReceiptButton
+                signature={signature}
+                transactionWithMeta={transactionWithMeta}
+                receiptPath={receiptPath}
+            />
+            <Button variant="outline" size="sm" asChild aria-label="Inspect">
+                <Link href={inspectPath}>
+                    <ZoomIn size={12} />
+                    <span className="d-none d-md-inline">Inspect</span>
+                </Link>
+            </Button>
+            <RefreshButton
+                fetching={autoRefresh === AutoRefresh.Active}
+                analyticsSection="transaction_card"
+                onClick={refresh}
+            />
+            <DownloadDropdown
+                filename={signature}
+                data={serializedRawData}
+                loading={rawDetails?.status === FetchStatus.Fetching}
+                error={
+                    rawDetails?.status === FetchStatus.FetchFailed
+                        ? new Error('Failed to fetch raw transaction')
+                        : undefined
+                }
+            />
+        </div>
+    );
+
+    // REVIEW(HOO-1701): explorer2 Pro renames the card and keeps what the transaction cost to run, in its order: the
+    // fees, the compute, then the message's blockhash, version and size. The table itself stays the Summary's. The
+    // header has the receipt's buttons and Inspect; the raw download stays on the inspector page. The header states the rest; the fee payer
+    // stays in the Accounts card.
+    // REVIEW(HOO-1701): explorer2 page sets the card as explorer2's Fees and compute fold, its lines as explorer2 has
+    // them: the fees in SOL, the compute, then the message's blockhash, version and size.
+    if (headerVariant === 'explorer2-page') {
+        const lines: (FeesLine | false | '' | undefined)[] = [
+            fee !== undefined && {
+                label: 'Fee (SOL)',
+                value: <span className={MONO}>{lamportsToSolString(fee)}</span>,
+            },
+            {
+                label: 'Priority fee (SOL)',
+                value: (
+                    <span className={MONO}>
+                        {priorityFeeLamports === undefined ? 'None' : lamportsToSolString(priorityFeeLamports)}
+                    </span>
+                ),
+            },
+            computeUnitsConsumed !== undefined && {
+                label: 'Compute units',
+                value: (
+                    <span className={MONO}>
+                        {computeUnitsConsumed.toLocaleString('en-US')}
+                        {reservedCUs !== undefined && ` of ${reservedCUs.toLocaleString('en-US')}`}
+                    </span>
+                ),
+            },
+            blockhash && {
+                label: isNonce ? 'Nonce' : 'Recent blockhash',
+                value: <span className={MONO}>{blockhash}</span>,
+            },
+            version !== undefined && {
+                label: 'Version',
+                value: <span className={MONO}>{formatTransactionVersion(version)}</span>,
+            },
+            serializedSize !== undefined && {
+                label: 'Size (bytes)',
+                value: <span className={MONO}>{serializedSize.toLocaleString('en-US')}</span>,
+            },
+        ];
+        return <FeesDisclosure id="summary" lines={lines.filter((line): line is FeesLine => Boolean(line))} />;
+    }
+
+    if (isExplorer2Pro(headerVariant)) {
+        const proRows: KeyValueRowInput[] = [
+            // How settled it is, then how many confirmations of the most in grey, as Size sets its maximum.
+            confirmationInTable && {
+                label: 'Confirmation',
+                value: <Confirmations confirmations={info.confirmations} />,
+                valueClassName: 'flex-wrap items-baseline gap-x-2',
+            },
+            fee !== undefined && { label: 'Fee', value: <SolBalance lamports={fee} /> },
+            simdFeeRow,
+            priorityFeeLamports !== undefined && {
+                label: 'Priority fee',
+                value: <SolBalance lamports={priorityFeeLamports} />,
+            },
+            computeUnitsConsumed !== undefined && {
+                label: 'Compute units',
+                value: (
+                    <TextValue mono={false}>
+                        {computeUnitsConsumed.toLocaleString('en-US')}
+                        {reservedCUs !== undefined && ` of ${reservedCUs.toLocaleString('en-US')}`}
+                    </TextValue>
+                ),
+            },
+            costUnits !== undefined && {
+                label: 'Transaction cost',
+                value: <TextValue mono={false}>{costUnits.toLocaleString('en-US')}</TextValue>,
+            },
+            transactionConfig?.loadedAccountsDataSizeLimit !== undefined && {
+                label: 'Loaded accounts data size limit',
+                value: <TextValue>{transactionConfig.loadedAccountsDataSizeLimit.toLocaleString('en-US')}</TextValue>,
+            },
+            transactionConfig?.heapSize !== undefined && {
+                label: 'Heap size',
+                value: <TextValue>{transactionConfig.heapSize.toLocaleString('en-US')}</TextValue>,
+            },
+            blockhash && {
+                label: isNonce ? 'Nonce' : 'Recent blockhash',
+                value: <TextValue>{blockhash}</TextValue>,
+            },
+            version !== undefined && {
+                label: 'Version',
+                value: formatTransactionVersion(version),
+                valueClassName: 'uppercase',
+            },
+            serializedSize !== undefined && {
+                label: 'Size (bytes)',
+                value: (
+                    <>
+                        {serializedSize.toLocaleString('en-US')}
+                        <span className="text-outer-space-300">
+                            Max is {transactionSizeLimit(rawVersion).toLocaleString('en-US')}
+                        </span>
+                    </>
+                ),
+                valueClassName: 'flex-wrap items-baseline gap-x-2',
+            },
+        ];
+        // REVIEW(HOO-1701): layouts 8 and 9 fold the section, as the page's other long sections fold.
+        if (isExplorer2Story(headerVariant)) {
+            return (
+                <CollapsibleSection
+                    id="summary"
+                    title="Fees and compute"
+                    className={baseCardVariants({ marginBottom: 'none', ui: 'dashkit' })}
+                >
+                    <KeyValueRows rows={proRows} />
+                </CollapsibleSection>
+            );
+        }
+        return (
+            <OverviewCard id="summary" title="Fees and compute">
+                <KeyValueRows rows={proRows} />
+            </OverviewCard>
+        );
+    }
+
     return (
-        <OverviewCard
-            id="summary"
-            title="Summary"
-            actions={
-                <div className="flex shrink-0 gap-1">
-                    <ViewReceiptButton
-                        signature={signature}
-                        transactionWithMeta={transactionWithMeta}
-                        receiptPath={receiptPath}
-                    />
-                    <Button variant="outline" size="sm" asChild aria-label="Inspect">
-                        <Link href={inspectPath}>
-                            <ZoomIn size={12} />
-                            <span className="d-none d-md-inline">Inspect</span>
-                        </Link>
-                    </Button>
-                    <RefreshButton
-                        fetching={autoRefresh === AutoRefresh.Active}
-                        analyticsSection="transaction_card"
-                        onClick={refresh}
-                    />
-                    <DownloadDropdown
-                        filename={signature}
-                        data={serializedRawData}
-                        loading={rawDetails?.status === FetchStatus.Fetching}
-                        error={
-                            rawDetails?.status === FetchStatus.FetchFailed
-                                ? new Error('Failed to fetch raw transaction')
-                                : undefined
-                        }
-                    />
-                </div>
-            }
-        >
+        <OverviewCard id="summary" title="Summary" actions={actions}>
             <KeyValueRows rows={rows} />
         </OverviewCard>
     );
 }
+
+/**
+ * REVIEW(HOO-1701): 13.18's confirmation: "Finalized", or how many it has, then in grey how many of the most it can
+ * get. The RPC stops counting once the slot is rooted, which takes 32 of them (a vote's lockout history plus the root),
+ * and the page then has `max`.
+ */
+function Confirmations({ confirmations }: { confirmations: number | 'max' | null }) {
+    if (confirmations === 'max') {
+        return (
+            <>
+                Finalized
+                <span className="text-outer-space-300">
+                    {MAX_CONFIRMATIONS} of {MAX_CONFIRMATIONS} confirmations
+                </span>
+            </>
+        );
+    }
+    return (
+        <>
+            {confirmations ?? 0}
+            <span className="text-outer-space-300">of {MAX_CONFIRMATIONS} confirmations</span>
+        </>
+    );
+}
+
+const MAX_CONFIRMATIONS = 32;
 
 function isFetched(entry?: { status: FetchStatus }): boolean {
     return entry?.status === FetchStatus.Fetched;
@@ -368,3 +529,6 @@ function readPriorityFeeLamports({
 function transactionSizeLimit(version: TransactionVersion | undefined): number {
     return version === 1 ? V1_TRANSACTION_SIZE_LIMIT : PACKET_DATA_SIZE;
 }
+
+// REVIEW(HOO-1701): explorer2's figures in its Fees and compute fold, in Geist Mono (the explorer2 page's --x2-mono).
+const MONO = '[font-family:var(--x2-mono)] text-sm leading-5 tabular-nums';

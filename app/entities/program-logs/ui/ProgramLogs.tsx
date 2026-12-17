@@ -20,15 +20,19 @@ export function ProgramLogs({
     rows,
     instructions,
     density = 'even',
+    start = 0,
 }: {
     rows: readonly LogRow[];
     instructions?: readonly InstructionTitle[];
     density?: TableCardBodyProps['density'];
+    /** The index of the first row's instruction, for a part of the log set apart from the rest. */
+    start?: number;
 }) {
     return (
         <TableCardBody density={density} layout="expanded">
-            {rows.map((row, index) => {
-                const instruction = instructions?.at(index);
+            {rows.map((row, position) => {
+                const instruction = instructions?.at(position);
+                const index = start + position;
 
                 return (
                     <BaseTable.Row key={index} data-ix-index={index}>
