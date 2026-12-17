@@ -246,12 +246,10 @@ export function SummaryCard({ signature, autoRefresh }: SignatureProps & WithAut
             ),
             value: <TruncatedValue value={transactionId} alignItems="start" truncation={{ enabled: false }} />,
         },
-        {
-            label: isV2 ? (
-                <InfoTooltip text="The transaction ID with 32 bytes of 0xff appended and base58-encoded (its index key). RPCs and Explorer links use it to look the transaction up.">
-                    Signature
-                </InfoTooltip>
-            ) : (
+        // A v2 transaction is identified by its ID alone: its first signature is not a lookup key, and its
+        // index key is an RPC detail, so neither gets a row.
+        !isV2 && {
+            label: (
                 <InfoTooltip text="The transaction's first signature (Ed25519), which also identifies it.">
                     Signature
                 </InfoTooltip>
