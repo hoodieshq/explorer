@@ -42,6 +42,7 @@ const {
     chip,
     chips,
     copy: cssCopy,
+    cornersFixed,
     figure: cssFigure,
     flip: cssFlip,
     foot,
@@ -67,6 +68,7 @@ const {
     sub: cssSub,
     turn,
     unit: cssUnit,
+    unitLine,
     when: cssWhen,
 } = styles;
 
@@ -85,6 +87,8 @@ export function TransactionCard2({
     story = false,
     shape = 'portrait',
     settled,
+    corners = 'scale',
+    unitPlace = 'beside',
 }: {
     content: TransactionCardContent;
     blockTime: number | undefined;
@@ -99,6 +103,13 @@ export function TransactionCard2({
     shape?: 'portrait' | 'landscape';
     /** How settled it is, after the status on the story front: "finalized", or a count of confirmations. */
     settled?: string | undefined;
+    /**
+     * REVIEW(HOO-1701): `fixed` keeps the type in the corners at the 20rem card's size on a smaller card (layout 3);
+     * `scale` draws them with the rest of the card.
+     */
+    corners?: 'scale' | 'fixed';
+    /** REVIEW(HOO-1701): `below` sets the coin's name on a line of its own under the figure (layout 3). */
+    unitPlace?: 'beside' | 'below';
 }) {
     const fill = story ? calm(content.failed ? FAILED : SUCCESS) : content.failed ? FAILED : SUCCESS;
     const [flipped, setFlipped] = useState(false);
@@ -184,7 +195,7 @@ export function TransactionCard2({
     return (
         <article
             ref={root}
-            className={`${X2_FONTS} ${cssRoot} ${shape === 'landscape' ? landscape : ''}`}
+            className={`${X2_FONTS} ${cssRoot} ${shape === 'landscape' ? landscape : ''} ${corners === 'fixed' ? cornersFixed : ''}`}
             data-flipped={flipped || undefined}
             data-still={reduced || undefined}
             style={{ '--lean': `${flipped ? 4 : 11}deg`, '--shade': fill.base[1] } as CSSProperties}
@@ -207,7 +218,14 @@ export function TransactionCard2({
                                 signer={signer}
                             />
                         ) : (
-                            <Front content={content} fill={fill} when={when} state={state} signer={signer} />
+                            <Front
+                                content={content}
+                                fill={fill}
+                                when={when}
+                                state={state}
+                                signer={signer}
+                                unitPlace={unitPlace}
+                            />
                         )}
                         <span className={sheen} aria-hidden />
                         <button
@@ -258,19 +276,22 @@ function Front({
     when,
     state,
     signer,
+    unitPlace,
 }: {
     content: TransactionCardContent;
     fill: Fill;
     when: string | undefined;
     state: string;
     signer: string | undefined;
+    unitPlace: 'beside' | 'below';
 }) {
     const figure = useFigureParts(content.figure.kind === 'amount' ? content.figure.change : undefined);
     const sub = useFigureParts(content.sub?.kind === 'amount' ? content.sub.change : undefined);
     const text = content.figure.kind === 'word' ? content.figure.text : figure.amount;
     const unit = content.figure.kind === 'word' ? undefined : figure.unit;
     const marks = useMarks(content, figure.logo, sub.logo);
-    const size = fitSize(text, unit);
+    // A coin's name on a line of its own leaves the figure the measure to itself.
+    const size = fitSize(text, unitPlace === 'beside' ? unit : undefined);
     return (
         <div
             className={cssCard}
@@ -299,8 +320,9 @@ function Front({
                     <span className={cssFigure}>
                         <FigureText text={text} />
                     </span>
-                    {unit && <span className={cssUnit}>{unit}</span>}
+                    {unit && unitPlace === 'beside' && <span className={cssUnit}>{unit}</span>}
                 </p>
+                {unit && unitPlace === 'below' && <p className={unitLine}>{unit}</p>}
                 {content.sub?.kind === 'text' && <p className={cssSub}>{content.sub.text}</p>}
                 {content.sub?.kind === 'amount' && (
                     <p className={cssSub}>{`${content.sub.prefix}${sub.amount} ${sub.unit}`}</p>

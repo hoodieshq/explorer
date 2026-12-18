@@ -64,6 +64,11 @@ type Props = {
      * `violet` is `accent` in Solana's brand purple, for layout 13.18.
      */
     toggle?: 'outline' | 'accent' | 'details' | 'violet' | undefined;
+    /**
+     * REVIEW(HOO-1701): `violet` sets Explain in Solana's brand purple whatever `toggle` says it reads, its answer's greys
+     * leaning to the purple and its pixels too, as layout 7 (13.18) has it.
+     */
+    tint?: 'default' | 'violet' | undefined;
     /** REVIEW(HOO-1701): each instruction's program, shortly named, which an `x2` answer writes beside its steps' numbers. */
     programNames?: string[] | undefined;
     /**
@@ -103,18 +108,27 @@ export function BaseTransactionExplanation(props: Props) {
     return <InlineExplanation {...props} />;
 }
 
-function InlineExplanation({ state, instructionCount, onExplain, onCollapse, children, answered = false }: Props) {
+function InlineExplanation({
+    state,
+    instructionCount,
+    onExplain,
+    onCollapse,
+    children,
+    answered = false,
+    tint = 'default',
+    loading = 'reading',
+}: Props) {
     if (state.status === 'idle') {
         return answered ? (
-            <ExplainButton label="Explanation" icon="chevron" onClick={onExplain} />
+            <ExplainButton label="Explanation" icon="chevron" tint={tint} onClick={onExplain} />
         ) : (
-            <ExplainButton label="Explain" onClick={onExplain} />
+            <ExplainButton label="Explain" tint={tint} onClick={onExplain} />
         );
     }
     if (state.status === 'waiting') {
         return (
             <span className="flex flex-wrap items-center gap-2">
-                <ExplainButton label="Explain" disabled onClick={onExplain} />
+                <ExplainButton label="Explain" tint={tint} disabled onClick={onExplain} />
                 <span className="text-sm text-outer-space-300">
                     The Explorer can explain this transaction when it is finalized.
                 </span>
@@ -125,7 +139,14 @@ function InlineExplanation({ state, instructionCount, onExplain, onCollapse, chi
         return (
             // While the model reads, its progress stands where the Explanation title will be.
             <section aria-label="Explanation" aria-live="polite">
-                <span className={TITLE_LINE}>{readingText(instructionCount)}</span>
+                {loading === 'pixels' ? (
+                    <span className={`flex items-center gap-3 text-sm leading-5 ${QUIET_INK}`}>
+                        <PixelLoader tone={tint === 'violet' ? 'violet' : 'accent'} />
+                        Explaining…
+                    </span>
+                ) : (
+                    <span className={TITLE_LINE}>{readingText(instructionCount)}</span>
+                )}
             </section>
         );
     }
@@ -168,12 +189,14 @@ function DisclosureExplanation({
     failedInstruction,
     programNames,
     toggle = 'outline',
+    tint = 'default',
     answered = false,
     loading = 'reading',
     source = 'label',
     links = 'hover',
 }: Props) {
     const bodyId = useId();
+    const violet = toggle === 'violet' || tint === 'violet';
     const pixels = state.status === 'loading' && loading === 'pixels';
     const isOpen = state.status !== 'idle' && state.status !== 'waiting';
     const accent = toggle !== 'outline';
@@ -184,7 +207,7 @@ function DisclosureExplanation({
             <Button
                 type="button"
                 // The accent toggle stays green whatever it says, so the answer keeps one button.
-                variant={toggle === 'violet' ? 'violet' : accent ? 'accent' : 'outline'}
+                variant={violet ? 'violet' : accent ? 'accent' : 'outline'}
                 size="sm"
                 aria-expanded={isOpen}
                 aria-controls={isOpen ? bodyId : undefined}
@@ -223,7 +246,9 @@ function DisclosureExplanation({
                     aria-label="Explanation"
                     aria-live="polite"
                     className={answerVariants({ look, place })}
-                    // A violet answer stands on purple, so its greys take the purple's hue (see QUIET_INK).
+                    // REVIEW(HOO-1701): marks the one line of pixels, so a block can centre it as it centres Explain.
+                    data-explain-loading={pixels || undefined}
+                    // Only 13.18's answer stands on purple, so only its greys take the purple's hue (see QUIET_INK).
                     style={toggle === 'violet' ? VIOLET_INK : undefined}
                     data-explain-body
                 >
@@ -231,7 +256,7 @@ function DisclosureExplanation({
                     {pixels ? (
                         // One line while it writes: the label comes with the answer.
                         <span className={`flex items-center gap-3 text-sm leading-5 ${QUIET_INK}`}>
-                            <PixelLoader tone={toggle === 'violet' ? 'violet' : 'accent'} />
+                            <PixelLoader tone={violet ? 'violet' : 'accent'} />
                             Explaining…
                         </span>
                     ) : label === 'none' ? undefined : look === 'x2' ? (
@@ -365,17 +390,25 @@ const TITLE_LINE = 'flex min-h-7 items-center text-sm text-outer-space-300';
 function ExplainButton({
     label,
     icon = 'zap',
+    tint = 'default',
     disabled,
     onClick,
 }: {
     label: string;
+    tint?: 'default' | 'violet';
     /** `chevron` offers back an answer folded away. */
     icon?: 'zap' | 'chevron';
     disabled?: boolean;
     onClick: () => void;
 }) {
     return (
-        <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={onClick}>
+        <Button
+            type="button"
+            variant={tint === 'violet' ? 'violet' : 'outline'}
+            size="sm"
+            disabled={disabled}
+            onClick={onClick}
+        >
             {icon === 'zap' && <Zap size={14} aria-hidden />}
             {label}
             {icon === 'chevron' && <ChevronDown size={14} aria-hidden />}

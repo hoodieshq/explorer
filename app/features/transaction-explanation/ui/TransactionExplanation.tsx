@@ -27,6 +27,7 @@ export function TransactionExplanation({
     look,
     place,
     toggle,
+    tint,
     loading,
     source,
     links,
@@ -41,6 +42,8 @@ export function TransactionExplanation({
     place?: 'programs' | 'failure' | 'hero';
     // REVIEW(HOO-1701): layout 10's hero makes Explain its accent call to action; 13.18 makes it purple.
     toggle?: 'outline' | 'accent' | 'details' | 'violet';
+    // REVIEW(HOO-1701): every layout sets Explain in purple, as 13.18 did.
+    tint?: 'default' | 'violet';
     // REVIEW(HOO-1701): layout 13 waits for the answer on one line of blinking pixels.
     loading?: 'reading' | 'pixels';
     // REVIEW(HOO-1701): layout 13 says the answer is AI-generated under it.
@@ -109,6 +112,7 @@ export function TransactionExplanation({
             look={look}
             place={place}
             toggle={toggle}
+            tint={tint}
             loading={loading}
             source={source}
             links={links}

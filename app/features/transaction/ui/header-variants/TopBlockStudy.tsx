@@ -124,7 +124,7 @@ function getParts(props: StudyProps): Parts {
             ? [{ key: 'memo', label: memos.length === 1 ? 'Memo' : 'Memos', value: <MemoLines memos={memos} /> }]
             : []),
     ];
-    return {
+    return withHead({
         ...props,
         calls: className => (
             <div className={cn(HERO_CALLS_TOP, className)}>
@@ -145,7 +145,7 @@ function getParts(props: StudyProps): Parts {
             </h1>
         ),
         unstamped: params.filter(param => param.key !== 'time' && param.key !== 'slot'),
-    };
+    });
 }
 
 const titleVariants = cva('m-0 font-medium text-white [text-wrap:balance]', {
@@ -240,9 +240,7 @@ function StudyBento(parts: Parts) {
 // --- 4. Banded sheet: 1's card with the stamp as a coloured band across its top edge, not a card of its own; the
 // slot stands in the parameters' row with the signature and who signed it.
 function StudySheetStamp(parts: Parts) {
-    const { id, outcome, programs, calls, params, facts, settled } = parts;
-    // A failure is told as 18 tells it; a success keeps its title, and its programs are as large as a failure's line.
-    const { title, lede } = outcome.kind === 'failed' ? failedHead(parts, outcome.cause) : parts;
+    const { id, programs, calls, params, facts, settled, title, lede } = parts;
     // The slot leaves the band for the parameters' row, after the signature and who signed it.
     const rowParams = SIGNED_ROW.flatMap(key => params.filter(param => param.key === key)).map(param =>
         param.key === 'from' ? { ...param, label: 'Signed by' } : param,
@@ -293,7 +291,7 @@ function StudyChipLine(parts: Parts) {
 // signature follows the plate, in full but quiet; the line under the title or the failure, the programs and the calls
 // follow it on the page.
 function StudyPlate(parts: Parts) {
-    const { id, lede, programs, calls, facts } = parts;
+    const { id, programs, calls, facts } = parts;
     return (
         <header id={id} className="mb-6 mt-6 flex flex-col gap-4">
             <Plate {...parts} />
@@ -302,7 +300,6 @@ function StudyPlate(parts: Parts) {
                 <span className="min-w-0 font-mono [overflow-wrap:anywhere]">{facts.signature}</span>
             </div>
             <div className="flex max-w-4xl flex-col items-start gap-4">
-                {lede}
                 <Programs programs={programs} />
                 {calls()}
             </div>
@@ -400,8 +397,30 @@ function StudyStatusOnTop(parts: Parts) {
 }
 
 /**
- * 18's failure, and 4's: its reason is the title, after the failure card's mark, and what it cost the line under it.
+ * Every layout's title and the line under it, as 18 set them: a failure's reason is the title, after the failure card's
+ * mark, and what it cost the line under it; a transfer's title keeps what was sent, and whom from and to follow in the
+ * line under it.
  */
+function withHead(parts: Parts): Parts {
+    const { outcome } = parts;
+    if (outcome.kind === 'failed') return failedHead(parts, outcome.cause);
+    if (outcome.kind !== 'sent') return parts;
+    return {
+        ...parts,
+        lede: (
+            <p className={LEDE}>
+                <SentParties outcome={outcome} />
+            </p>
+        ),
+        title: (size, className) => (
+            <h1 className={cn(titleVariants({ size }), className)}>
+                <OutcomeHeadline outcome={outcome} parties="apart" />
+            </h1>
+        ),
+    };
+}
+
+/** A failure's head: its reason is the title, after the failure card's mark, and what it cost the line under it. */
 function failedHead(parts: Parts, cause: FailureCause): Parts {
     const { facts } = parts;
     return {
@@ -426,30 +445,10 @@ function failedHead(parts: Parts, cause: FailureCause): Parts {
 
 /** 18's and 19's header: the head with the buttons in its status's line, then the memo's card. */
 function QuietButtonsHeader({ parts, line }: { parts: Parts; line: 'under' | 'over' }) {
-    const { id, outcome } = parts;
-    // A failure's reason is the title, after the failure card's mark, and what it cost the line under it. A transfer's
-    // title keeps what was sent; whom from and to follow in the line under it.
-    const head: Parts =
-        outcome.kind === 'sent'
-            ? {
-                  ...parts,
-                  lede: (
-                      <p className={LEDE}>
-                          <SentParties outcome={outcome} />
-                      </p>
-                  ),
-                  title: (size, className) => (
-                      <h1 className={cn(titleVariants({ size }), className)}>
-                          <OutcomeHeadline outcome={outcome} parties="apart" />
-                      </h1>
-                  ),
-              }
-            : outcome.kind === 'failed'
-              ? failedHead(parts, outcome.cause)
-              : parts;
+    const { id } = parts;
     return (
         <header id={id} className="mb-6 mt-6 flex flex-col gap-3">
-            <QuietHead {...head} row={<ParamsRow {...parts} phone="pair" />} memo="apart" withExplain={line} />
+            <QuietHead {...parts} row={<ParamsRow {...parts} phone="pair" />} memo="apart" withExplain={line} />
             <MemoCard memos={parts.facts.memos} />
         </header>
     );
@@ -515,7 +514,11 @@ function QuietHead({
                     </div>
                 ) : (
                     <>
-                        {title('xl')}
+                        {/* The title and the line under it, as every layout sets them. */}
+                        <div className="flex flex-col gap-1">
+                            {title('xl')}
+                            {lede}
+                        </div>
                         {/* One line: how it ended, then the time, and what follows it, each with its name before it
                           but the time, which reads as one. */}
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -597,7 +600,7 @@ function HeadButtons({ inspect, actions }: Pick<Parts, 'inspect' | 'actions'>) {
  * a hairline (over it when the halves stack), the line under the title or the failure, the programs and Explain it, whose answer opens in
  * that column.
  */
-function ColumnsCard({ lede, programs, action, facts }: Parts) {
+function ColumnsCard({ programs, action, facts }: Parts) {
     const { signature, slot, from: signer } = facts;
     return (
         <Card ui="dashkit" marginBottom="none" className="grid md:grid-cols-2">
@@ -621,7 +624,6 @@ function ColumnsCard({ lede, programs, action, facts }: Parts) {
                 </div>
             </div>
             <div className={cn(COLUMN_RULE, 'flex min-w-0 flex-col items-start gap-4 px-4 py-3 sm:p-5 md:p-6')}>
-                {lede}
                 {programs.length > 0 && (
                     <Labelled label="Programs">
                         <ProgramList programs={programs} look="value" />
@@ -706,12 +708,11 @@ const ROW_CELL_RULED = 'min-w-0 border-0 border-t border-solid border-outer-spac
  * 17's card: the line under the title or the failure over the programs, and Explain it at the top right; its answer
  * opens under them, across the card.
  */
-function FactsCard({ lede, programs, action }: Parts) {
+function FactsCard({ programs, action }: Parts) {
     return (
         <Card ui="dashkit" marginBottom="none" className="px-4 py-3 sm:p-5 md:p-6">
             <div className={EXPLAIN_TOP_RIGHT}>
                 <div className="col-start-1 row-start-1 flex min-w-0 flex-col items-start gap-4">
-                    {lede}
                     {programs.length > 0 && (
                         <Labelled label="Programs">
                             <ProgramList programs={programs} look="value" />
@@ -767,13 +768,12 @@ const EXPLAIN_TOP_RIGHT = [
  * 14's and 15's cards under the head: the programs with the calls, and the signature in full beside them from `md`. The
  * two stand as tall as each other; an opened answer grows them both, or, with `keep` (15), only its own card.
  */
-function CallsAndSignature({ lede, programs, calls, facts, answer = 'grow' }: Parts & { answer?: 'grow' | 'keep' }) {
+function CallsAndSignature({ programs, calls, facts, answer = 'grow' }: Parts & { answer?: 'grow' | 'keep' }) {
     const grid = useRef<HTMLDivElement>(null);
     useClosedHeight(grid, answer === 'keep');
     return (
         <div ref={grid} className={callsAndSignatureVariants({ answer })}>
             <Card ui="dashkit" marginBottom="none" className="flex flex-col items-start gap-4 px-4 py-3 sm:p-5 md:p-6">
-                {lede}
                 {programs.length > 0 && (
                     <Labelled label="Programs">
                         <ProgramList programs={programs} look="value" />
@@ -803,9 +803,30 @@ function Plate({ outcome, facts, settled, room = 'tight' }: Parts & { room?: 'ti
             <div className={plateBodyVariants({ room })}>
                 {/* The plate's own ink: the addresses in the title read as the sentence, as the links would vanish in
                     the fill. */}
-                <h1 className={titleVariants({ size: 'xl' })} style={{ color: 'inherit' }}>
-                    <OutcomeHeadline outcome={outcome} plain />
-                </h1>
+                {/* The title and the line under it as every layout sets them, in the plate's ink. */}
+                <div className="flex flex-col gap-1">
+                    <h1 className={titleVariants({ size: 'xl' })} style={{ color: 'inherit' }}>
+                        {outcome.kind === 'failed' ? (
+                            <FailureSentence cause={outcome.cause} />
+                        ) : (
+                            <OutcomeHeadline outcome={outcome} plain parties="apart" />
+                        )}
+                    </h1>
+                    {outcome.kind === 'sent' && (
+                        <p className="m-0 text-lg opacity-80">
+                            <SentParties outcome={outcome} plain />
+                        </p>
+                    )}
+                    {outcome.kind === 'failed' && (
+                        <p className="m-0 text-lg opacity-80">
+                            <FailureCost
+                                cause={outcome.cause}
+                                fee={facts.fee}
+                                instructionCount={facts.instructionCount ?? 0}
+                            />
+                        </p>
+                    )}
+                </div>
                 <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
                     <div className="flex flex-col gap-0.5">
                         <StampTime blockTime={blockTime} ink="inherit" />

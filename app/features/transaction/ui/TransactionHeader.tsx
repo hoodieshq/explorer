@@ -7,7 +7,6 @@ import type { ReactNode } from 'react';
 
 import { PageHeader } from '@/app/shared/ui/page-layout';
 
-import { getFundMovements } from '../lib/fund-movements';
 import { getCardDetails, getTransactionCardContent } from '../lib/transaction-card';
 import {
     hasRail,
@@ -19,7 +18,6 @@ import {
 } from '../model/header-variant';
 import { useOutcomeSummary } from '../model/use-outcome-summary';
 import { FailureCard, FailureCost } from './header-variants/FailureCard';
-import { FundsHighlight } from './header-variants/FundsHighlight';
 import type { HeaderFactsData } from './header-variants/HeaderFacts';
 import { RailLine } from './header-variants/RailTabs';
 import {
@@ -139,6 +137,9 @@ export function TransactionHeader({
                 // Tron's card is explorer2's own, with the coin and the amount in its middle.
                 story={isExplorer2Story(variant) && variant !== 'explorer2-tron'}
                 shape={variant === 'explorer2-pro-story' ? 'landscape' : 'portrait'}
+                // Layout 3's card is smaller; its corners keep their type.
+                corners={variant === 'explorer2-tron' ? 'fixed' : 'scale'}
+                unitPlace={variant === 'explorer2-tron' ? 'below' : 'beside'}
                 settled={describeSettled(info?.confirmations)}
                 details={getCardDetails({
                     blockTime: facts.blockTime,
@@ -192,7 +193,6 @@ export function TransactionHeader({
             );
         }
         if (variant === 'explorer2-tron') {
-            const { accounts, transfers } = getFundMovements(transactionWithMeta);
             return (
                 <TronHeader
                     outcome={outcome}
@@ -203,7 +203,6 @@ export function TransactionHeader({
                     action={action}
                     actions={actions}
                     inspect={inspect}
-                    funds={<FundsHighlight accounts={accounts} transfers={transfers} />}
                     id="overview"
                     headline={outcome.kind === 'failed' ? <FailureSentence cause={outcome.cause} /> : undefined}
                     failure={
@@ -255,13 +254,16 @@ export function TransactionHeader({
             // what happened. 9 sets the card in the page's rail, so its head goes without one; 12 sets the head there too.
             const programsBlock = variant !== 'explorer2-pro';
             const wide = hasRail(variant);
+            // REVIEW(HOO-1701): a failure's reason is the title, as every compared layout sets it; only layout 1, whose
+            // card holds the title, keeps it in a block of its own.
+            const failureInBlock = programsBlock && outcome.kind === 'failed' && variant === 'explorer2-pro-story';
             return (
                 <Explorer2ProHeader
                     outcome={outcome}
                     programs={programs}
                     facts={facts}
-                    // A failure takes Explain into its own block.
-                    action={programsBlock && outcome.kind === 'failed' ? undefined : action}
+                    // A failure's block takes Explain with it.
+                    action={failureInBlock ? undefined : action}
                     actions={actions}
                     settled={describeSettled(info?.confirmations)}
                     card={wide ? undefined : card}
@@ -271,7 +273,7 @@ export function TransactionHeader({
                     head={variant !== 'explorer2-pro-rail'}
                     id={isExplorer2Story(variant) ? 'overview' : undefined}
                     failure={
-                        programsBlock && outcome.kind === 'failed' ? (
+                        failureInBlock && outcome.kind === 'failed' ? (
                             <FailureCard
                                 cause={outcome.cause}
                                 fee={facts.fee}

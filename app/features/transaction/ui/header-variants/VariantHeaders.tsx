@@ -13,10 +13,12 @@ import { pageTitleVariants } from '@/app/shared/ui/page-layout';
 
 import type { InvokedProgram, OutcomeSummary } from '../../lib/outcome-summary';
 import { HeaderMemos } from '../HeaderMemos';
-import { OutcomeDetail, OutcomeHeadline, ProgramList } from '../OutcomeHeadline';
+import { FailureSentence, OutcomeDetail, OutcomeHeadline, ProgramList, SentParties } from '../OutcomeHeadline';
 import { ProgramsAndAction } from '../ProgramsAndAction';
 import { FAILED, heroCss, SUCCESS } from './card-fill';
+import { FailureCost } from './FailureCard';
 import { HeaderFacts, type HeaderFactsData, StatusTag } from './HeaderFacts';
+import { X2Icon } from './X2Icon';
 
 type Props = {
     outcome: Exclude<OutcomeSummary, { kind: 'unknown' }>;
@@ -137,7 +139,12 @@ const DISCLOSURE_SECTION = [
     'grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-4 empty:hidden',
     '[&_[data-explain-toggle]]:col-start-2 [&_[data-explain-toggle]]:row-start-1 [&_[data-explain-toggle]]:mt-1.5',
     '[&_[data-explain-body]]:col-start-1 [&_[data-explain-body]]:row-start-1',
-    '[&:has([data-explain-body])>[data-programs]]:hidden',
+    // REVIEW(HOO-1701): the line of pixels stands in the middle of the row, level with Explain, not at its top.
+    '[&_[data-explain-loading]]:self-center',
+    '[&:has([data-explain-body]:not([data-explain-loading]))>[data-programs]]:hidden',
+    // REVIEW(HOO-1701): while it writes, the programs keep their room unseen, so the block keeps its height, and the line
+    // of pixels stands over them, in the middle.
+    '[&:has([data-explain-loading])>[data-programs]]:invisible',
     '[&_[data-explain-note]]:col-span-full',
 ].join(' ');
 
@@ -396,10 +403,38 @@ export function Explorer2ProHeader({
                             <div className="flex min-w-0 flex-col gap-1.5">
                                 {/* explorer2's title: 28px on a phone, 40px from `md`, in medium weight. */}
                                 <h1 className="m-0 text-[1.75rem] font-medium leading-8 text-white md:text-[2.5rem] md:leading-[3rem]">
-                                    <OutcomeHeadline outcome={outcome} />
+                                    {/* As every compared layout sets it (layout 7): a transfer's title keeps what was
+                                        sent, and whom from and to follow in the line under it; a failure's reason is
+                                        the title, after the failure card's mark, and what it cost the line under it. */}
+                                    {outcome.kind === 'failed' && !failure ? (
+                                        <>
+                                            <span className="mr-3 inline-flex align-[-0.1em] text-red-400 [&>svg]:h-[0.9em] [&>svg]:w-[0.9em]">
+                                                <X2Icon name="failed-22" size={22} label="Failed" />
+                                            </span>
+                                            <FailureSentence cause={outcome.cause} />
+                                        </>
+                                    ) : (
+                                        <OutcomeHeadline outcome={outcome} parties="apart" />
+                                    )}
                                 </h1>
                                 {/* The block under the memo explains a failure; the line under the title stays for the rest. */}
-                                {!(programsBlock && failed) && <OutcomeDetail outcome={outcome} />}
+                                {outcome.kind === 'sent' ? (
+                                    <p className="m-0 text-lg text-outer-space-300">
+                                        <SentParties outcome={outcome} />
+                                    </p>
+                                ) : outcome.kind === 'failed' ? (
+                                    !failure && (
+                                        <p className="m-0 text-lg text-outer-space-300">
+                                            <FailureCost
+                                                cause={outcome.cause}
+                                                fee={facts.fee}
+                                                instructionCount={facts.instructionCount ?? 0}
+                                            />
+                                        </p>
+                                    )
+                                ) : (
+                                    <OutcomeDetail outcome={outcome} />
+                                )}
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
                                 {!statusInCard && <StatusTag failed={failed} size="control" settled={settled} />}

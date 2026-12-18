@@ -46,10 +46,17 @@ export function OutcomeHeadline({
  * Whom a transfer went from and to: an account by its address, or how many accounts, a link to the section that lists
  * their balance changes (the accounts' for SOL, the tokens' for a token). With no recipient it says only the sender.
  */
-export function SentParties({ outcome }: { outcome: Extract<ShownOutcome, { kind: 'sent' }> }) {
+export function SentParties({
+    outcome,
+    plain = false,
+}: {
+    outcome: Extract<ShownOutcome, { kind: 'sent' }>;
+    /** REVIEW(HOO-1701): the addresses in the line's own ink, as `OutcomeHeadline`'s `plain` sets them on a fill. */
+    plain?: boolean;
+}) {
     const section = outcome.paid.kind === 'sol' ? ACCOUNTS_SECTION : TOKENS_SECTION;
     return (
-        <>
+        <PlainAddresses.Provider value={plain}>
             from{NBSP}
             <Party party={outcome.sender} section={section} />
             {outcome.recipient && (
@@ -58,7 +65,7 @@ export function SentParties({ outcome }: { outcome: Extract<ShownOutcome, { kind
                     <Party party={outcome.recipient} section={section} />
                 </>
             )}
-        </>
+        </PlainAddresses.Provider>
     );
 }
 

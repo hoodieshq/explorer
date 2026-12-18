@@ -162,7 +162,12 @@ export function TransactionDetailsPageClient({ params: { signature: raw } }: Pro
                             // REVIEW(HOO-1701): layouts 7–10 answer in explorer2's type; a failure's answer stands in its block.
                             look={proBlock ? 'x2' : 'default'}
                             place={
-                                blocks ? 'hero' : proBlock && status?.data?.info?.result.err ? 'failure' : 'programs'
+                                blocks
+                                    ? 'hero'
+                                    : // Only layout 1 keeps a failure's reason in a block, which its answer joins.
+                                      headerVariant === 'explorer2-pro-story' && status?.data?.info?.result.err
+                                      ? 'failure'
+                                      : 'programs'
                             }
                             // REVIEW(HOO-1701): the heroes of layouts 10 and 11 ask for an explanation, a failure's too;
                             // 13.18 asks in purple.
@@ -175,8 +180,10 @@ export function TransactionDetailsPageClient({ params: { signature: raw } }: Pro
                                         ? 'accent'
                                         : 'outline'
                             }
-                            // REVIEW(HOO-1701): layout 13 waits for the answer on one line of blinking pixels.
-                            loading={headerVariant === 'explorer2-study' ? 'pixels' : 'reading'}
+                            // REVIEW(HOO-1701): every layout sets Explain in purple and waits for the answer on one line
+                            // of falling pixels, as 13.18 did.
+                            tint="violet"
+                            loading="pixels"
                             source={headerVariant === 'explorer2-study' ? 'foot' : 'label'}
                             links={headerVariant === 'explorer2-study' ? 'underlined' : 'hover'}
                         />

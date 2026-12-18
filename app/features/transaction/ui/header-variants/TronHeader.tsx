@@ -7,9 +7,10 @@ import { Card } from '@/app/shared/ui/Card';
 
 import type { OutcomeSummary } from '../../lib/outcome-summary';
 import { HeaderMemos } from '../HeaderMemos';
-import { OutcomeHeadline } from '../OutcomeHeadline';
+import { OutcomeDetail, OutcomeHeadline, SentParties } from '../OutcomeHeadline';
 import { StatusTag } from './HeaderFacts';
 import { HERO_CALLS } from './VariantHeaders';
+import { X2Icon } from './X2Icon';
 
 /**
  * explorer2's Tron stage with only the end of its chain: the status, what the transaction did in giant display type and
@@ -58,20 +59,37 @@ export function TronHeader({
             {/* As wide as the window, and up through the page's top padding (PageLayout's pt-3, lg:pt-5) to the bar. */}
             <div className="relative isolate -mt-3 ml-[calc(50%-50vw)] mr-[calc(50%-50vw)] overflow-clip px-[calc(50vw-50%)] lg:-mt-5">
                 {/* A hairline at the column's foot, where the stage meets the page under it. */}
-                <div className="grid gap-x-11 gap-y-10 border-0 border-b border-solid border-outer-space-800 pb-12 pt-8 md:pb-[4.5rem] md:pt-12 lg:grid-cols-[minmax(0,1fr)_20rem]">
-                    <div className="flex min-w-0 flex-col items-start lg:self-end">
+                <div className="grid gap-x-11 gap-y-10 border-0 border-b border-solid border-outer-space-800 pb-12 pt-8 md:pb-[4.5rem] md:pt-12 lg:grid-cols-[minmax(0,1fr)_16rem]">
+                    {/* The words stand at the card's middle. */}
+                    <div className="flex min-w-0 flex-col items-start lg:self-center">
                         {/* The page's own status badge, rounded as the buttons and the card around it, not Tron's square. */}
                         <StatusTag failed={failed} size="control" settled={settled} />
-                        <h1 className="m-0 mt-7 text-4xl font-medium leading-[1.05] tracking-[-0.04em] text-white [text-wrap:balance] md:text-5xl xl:text-[3.5rem]">
-                            {headline ?? <OutcomeHeadline outcome={outcome} />}
-                        </h1>
-                        {/* A failure's cost is explorer2's lede, 17/28, muted. A success has none: the programs are left to
-                            Explain details and the page under the hero. */}
-                        {failure && (
-                            <div className="mt-7 max-w-lg text-[1.0625rem] leading-7 text-outer-space-300">
-                                {failure}
-                            </div>
-                        )}
+                        {/* The title and the line under it as layout 7 sets them (13.18): a failure's reason after the
+                            failure card's mark, what it cost under it; a transfer's amount, whom from and to under it. */}
+                        <div className="mt-7 flex flex-col gap-1">
+                            <h1 className={TITLE}>
+                                {headline ? (
+                                    <>
+                                        {/* The failure card's mark at the title's size, its middle on the capitals. */}
+                                        <span className="mr-3 inline-flex align-[-0.1em] text-red-400 [&>svg]:h-[0.9em] [&>svg]:w-[0.9em]">
+                                            <X2Icon name="failed-22" size={22} label="Failed" />
+                                        </span>
+                                        {headline}
+                                    </>
+                                ) : (
+                                    <OutcomeHeadline outcome={outcome} parties="apart" />
+                                )}
+                            </h1>
+                            {failure ? (
+                                <p className={LEDE}>{failure}</p>
+                            ) : outcome.kind === 'sent' ? (
+                                <p className={LEDE}>
+                                    <SentParties outcome={outcome} />
+                                </p>
+                            ) : (
+                                <OutcomeDetail outcome={outcome} />
+                            )}
+                        </div>
                         <div className={cn(HERO_CALLS, 'mt-8')}>
                             {action}
                             <div
@@ -84,7 +102,7 @@ export function TronHeader({
                     </div>
                     {/* The card keeps its top when an answer lengthens the words beside it. Stacked, it stands at the left edge,
                         as Tron's does. */}
-                    <div className="relative w-full max-w-[20rem] lg:self-start">
+                    <div className="relative w-full max-w-[16rem] lg:self-start">
                         {/* Tron's violet haze, behind the card; the stage clips it at the window's edges. */}
                         <div
                             aria-hidden
@@ -94,6 +112,8 @@ export function TronHeader({
                                     'radial-gradient(ellipse 50% 50% at 50% 50%, rgb(98 54 245 / 0.18), transparent 72%)',
                             }}
                         />
+                        {/* explorer2's card at four fifths of its width, drawn in shares of it: the same proportions, the
+                            corners' type kept at the full card's size (its `corners`). */}
                         {card}
                     </div>
                 </div>
@@ -107,3 +127,8 @@ export function TronHeader({
         </header>
     );
 }
+
+// Layout 7's title and the line under it (TopBlockStudy's `xlSm` title and LEDE).
+const TITLE =
+    'm-0 text-[1.75rem] font-medium leading-9 text-white [text-wrap:balance] sm:text-[2.5rem] sm:leading-[3rem]';
+const LEDE = 'm-0 text-lg text-outer-space-300';

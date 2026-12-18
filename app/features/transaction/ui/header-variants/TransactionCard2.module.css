@@ -33,6 +33,22 @@
     height: 100%;
 }
 /* its rim stays an even hair: no bright corner at the top right */
+
+/* REVIEW(HOO-1701): layout 3 sets the coin's name on a line of its own, under the figure, as large as before. */
+.unitLine {
+    margin: calc(3.6 * var(--u)) 0 0;
+    font-size: max(11px, calc(4.6 * var(--corner-u, var(--u))));
+    line-height: 1.2;
+    text-align: center;
+    text-box: trim-both cap alphabetic;
+    color: var(--ink-a, #fff);
+}
+
+/* REVIEW(HOO-1701): layout 3's card is smaller, its type in the corners as large as the 20rem card's: --corner-u is
+   that card's unit, which the corners read in place of the card's own. */
+.cornersFixed {
+    --corner-u: 3.2px;
+}
 .landscape .card::after {
     background: linear-gradient(
         215deg,
@@ -98,7 +114,7 @@
     display: flex;
     flex-direction: column;
     margin: 0;
-    font-size: max(11px, calc(4.6 * var(--u)));
+    font-size: max(11px, calc(4.6 * var(--corner-u, var(--u))));
     line-height: 1.22;
     letter-spacing: -0.01em;
 }
@@ -210,7 +226,7 @@
     flex-direction: column;
     min-width: 0;
     margin: 0;
-    font-size: max(11px, calc(4.6 * var(--u)));
+    font-size: max(11px, calc(4.6 * var(--corner-u, var(--u))));
     line-height: 1.22;
     letter-spacing: -0.01em;
     white-space: nowrap;
@@ -223,12 +239,12 @@
 .state {
     display: flex;
     align-items: center;
-    gap: calc(1.5 * var(--u));
+    gap: calc(1.5 * var(--corner-u, var(--u)));
     margin: 0;
 }
 .state svg {
-    width: calc(4 * var(--u));
-    height: calc(4 * var(--u));
+    width: calc(4 * var(--corner-u, var(--u)));
+    height: calc(4 * var(--corner-u, var(--u)));
     flex: none;
 }
 .signer {
