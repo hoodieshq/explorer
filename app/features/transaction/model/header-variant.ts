@@ -168,8 +168,11 @@ export const foldUnchangedAtom = atomWithStorage<boolean>('hoo-1701:fold-unchang
 /** REVIEW(HOO-1701): whether the SOL and token balance changes stand as two blocks of their own after the header. */
 export const balanceBlocksAtom = atomWithStorage<boolean>('hoo-1701:balance-blocks', false);
 
-/** REVIEW(HOO-1701): layout 8's motions, compared: the intents falling as pixels while the model writes, on or off. */
-export const pixelLettersAtom = atomWithStorage<boolean>('hoo-1701:pixel-letters', true);
+/**
+ * REVIEW(HOO-1701): layout 8's motions, compared: the intents falling as pixels while the model writes, on or off. The
+ * key ends in 2 so a browser that stored the earlier default, on, starts with it off too.
+ */
+export const pixelLettersAtom = atomWithStorage<boolean>('hoo-1701:pixel-letters:2', false);
 
 /**
  * REVIEW(HOO-1701): how the answer's ground comes. `noise` is the one kept: no wave, the ground fades in and specks of

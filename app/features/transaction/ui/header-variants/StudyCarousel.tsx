@@ -10,7 +10,14 @@ import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 
-import { headerVariantAtom, LAYOUTS, topStudyAtom } from '../../model/header-variant';
+import {
+    headerVariantAtom,
+    LAYOUTS,
+    pixelLettersAtom,
+    topStudyAtom,
+    type WaveLook,
+    waveLookAtom,
+} from '../../model/header-variant';
 import { SAMPLE_TRANSACTIONS } from '../../model/sample-transactions';
 
 /** The type of the transaction shown, by its number and name. */
@@ -69,7 +76,8 @@ export function StudyCarousel({ signature }: { signature: TransactionSignature }
 /**
  * A link names the layout and the state it shows, as `?layout=7&state=fail`: opened, it shows them; then every step,
  * pick in the design menu or turn of the dot writes them back, so the address can be passed on as it is. `fail` shows
- * a success as its failure (see `pretend-failure`); on one that failed on chain the state follows the data.
+ * a success as its failure (see `pretend-failure`); on one that failed on chain the state follows the data. The
+ * motions of Explain it go along, as `&letters=on&motion=wave`, by the names the design menu gives them.
  */
 function useLayoutInUrl({
     signature,
@@ -83,6 +91,8 @@ function useLayoutInUrl({
     const setVariant = useSetAtom(headerVariantAtom);
     const setStudy = useSetAtom(topStudyAtom);
     const setPretended = useSetAtom(pretendFailureAtom);
+    const [letters, setLetters] = useAtom(pixelLettersAtom);
+    const [wave, setWave] = useAtom(waveLookAtom);
     const [isRead, setIsRead] = useState(false);
 
     useEffect(() => {
@@ -94,20 +104,34 @@ function useLayoutInUrl({
         }
         const state = params.get(STATE_PARAM);
         if (state) setPretended(state === 'fail' ? signature : undefined);
+        const lettersParam = params.get(LETTERS_PARAM);
+        if (lettersParam === 'on' || lettersParam === 'off') setLetters(lettersParam === 'on');
+        const motion = MOTIONS.find(({ name }) => name === params.get(MOTION_PARAM));
+        if (motion) setWave(motion.look);
         setIsRead(true);
-    }, [setPretended, setStudy, setVariant, signature]);
+    }, [setLetters, setPretended, setStudy, setVariant, setWave, signature]);
 
     useEffect(() => {
         if (!isRead || number === undefined) return;
         const url = new URL(window.location.href);
         url.searchParams.set(LAYOUT_PARAM, String(number));
         if (failed !== undefined) url.searchParams.set(STATE_PARAM, failed ? 'fail' : 'success');
+        url.searchParams.set(LETTERS_PARAM, letters ? 'on' : 'off');
+        const motion = MOTIONS.find(({ look }) => look === wave);
+        if (motion) url.searchParams.set(MOTION_PARAM, motion.name);
         if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
-    }, [failed, isRead, number, signature]);
+    }, [failed, isRead, letters, number, signature, wave]);
 }
 
 const LAYOUT_PARAM = 'layout';
 const STATE_PARAM = 'state';
+const LETTERS_PARAM = 'letters';
+const MOTION_PARAM = 'motion';
+const MOTIONS: readonly { look: WaveLook; name: string }[] = [
+    { look: 'noise', name: 'noise' },
+    { look: 'smooth', name: 'wave' },
+    { look: 'pixels', name: 'pixels' },
+];
 // The status's own colours: the success green, the failure red.
 const dotVariants = cva('h-2.5 w-2.5 rounded-full', {
     variants: { failed: { false: 'bg-[#1dd79b]', true: 'bg-red-400' } },
