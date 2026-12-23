@@ -314,7 +314,7 @@ describe('getOutcomeSummary', () => {
             });
         });
 
-        it('should be sent with the count of the accounts that got the SOL', () => {
+        it('should be sent with the accounts that got the SOL', () => {
             const outcome = outcomeOf({
                 transactionWithMeta: transaction({
                     lamports: [
@@ -326,10 +326,13 @@ describe('getOutcomeSummary', () => {
                 }),
             });
 
-            expect(outcome).toMatchObject({ kind: 'sent', recipient: { count: 2, kind: 'accounts' } });
+            expect(outcome).toMatchObject({
+                kind: 'sent',
+                recipient: { addresses: [OTHER, TOKEN_ACCOUNT_A], kind: 'accounts' },
+            });
         });
 
-        it('should be sent with the count of the accounts the SOL came from', () => {
+        it('should be sent with the accounts the SOL came from, the signer first', () => {
             const outcome = outcomeOf({
                 transactionWithMeta: transaction({
                     lamports: [
@@ -344,7 +347,7 @@ describe('getOutcomeSummary', () => {
             expect(outcome).toMatchObject({
                 kind: 'sent',
                 recipient: { address: OTHER, kind: 'account' },
-                sender: { count: 2, kind: 'accounts' },
+                sender: { addresses: [PAYER, SECOND_SIGNER], kind: 'accounts' },
             });
         });
 

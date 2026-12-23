@@ -6,6 +6,7 @@ import { CUProfilingSection } from '@features/cu-profiling';
 import { Receipt } from '@features/receipt';
 import { isReceiptEnabled } from '@features/receipt';
 import { ReceiptIconButtons } from '@features/receipt';
+import { TransactionIntents } from '@features/transaction';
 import { TransactionExplanation } from '@features/transaction-explanation';
 import { FetchStatus } from '@providers/cache';
 import { useCluster } from '@providers/cluster';
@@ -15,12 +16,16 @@ import { getBase58Encoder } from '@solana/kit';
 import type { TransactionSignature } from '@solana/web3.js';
 import { ClusterStatus } from '@utils/cluster';
 import type { SignatureProps } from '@utils/index';
+import { cva } from 'class-variance-authority';
+import { useAtomValue } from 'jotai';
 import { useSearchParams } from 'next/navigation';
 import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
 import { DesignMenu } from '@/app/features/design-menu';
 import { generateTokenBalanceRows } from '@/app/features/transaction/lib/token-balance-rows';
 import {
+    balanceBlocksAtom,
+    foldUnchangedAtom,
     hasExplainInHead,
     hasExplorer2Parts,
     hasHero,
@@ -28,14 +33,17 @@ import {
     hasRail,
     isExplorer2Pro,
     isExplorer2Story,
+    pixelLettersAtom,
     useHeaderVariant,
     useTopStudy,
+    waveLookAtom,
 } from '@/app/features/transaction/model/header-variant';
 import { AccountsCard } from '@/app/features/transaction/ui/AccountsCard';
+import { BalanceChangeBlocks } from '@/app/features/transaction/ui/header-variants/BalanceChangeBlocks';
 import { HeaderVariantSection } from '@/app/features/transaction/ui/header-variants/HeaderVariantSection';
 import { InstructionLogPairs } from '@/app/features/transaction/ui/header-variants/InstructionLogPairs';
 import { RailTabs } from '@/app/features/transaction/ui/header-variants/RailTabs';
-import { StudyCarousel } from '@/app/features/transaction/ui/header-variants/StudyCarousel';
+import { StudyCarousel, StudyName } from '@/app/features/transaction/ui/header-variants/StudyCarousel';
 import { RawDownload, TransactionActions } from '@/app/features/transaction/ui/header-variants/TransactionActions';
 import { InstructionsSection } from '@/app/features/transaction/ui/InstructionsSection';
 import { ProgramLogSection } from '@/app/features/transaction/ui/ProgramLogSection';
@@ -62,7 +70,7 @@ const ALL_TRANSACTION_TABS = [
 
 // REVIEW(HOO-1701): layout 8 names the tabs after explorer2's parts of a transaction (explorer/screens/tx.tsx).
 const EXPLORER2_TAB_TITLES = new Map([
-    ['summary', 'Fees and compute'],
+    ['summary', 'Transaction details'],
     ['tokens', 'Token balances'],
     ['programs', 'Instructions'],
 ]);
@@ -91,9 +99,16 @@ export function TransactionDetailsPageClient({ params: { signature: raw } }: Pro
     const fetchStatus = useFetchTransactionStatus();
     // REVIEW(HOO-1701): the current headers, framed or not, open the explanation as a disclosure.
     const headerVariant = useHeaderVariant();
+    const balanceBlocks = useAtomValue(balanceBlocksAtom);
+    const pixelLetters = useAtomValue(pixelLettersAtom);
+    const waveLook = useAtomValue(waveLookAtom);
     const topStudy = useTopStudy();
     // REVIEW(HOO-1701): 13.16 and 13.18 set Inspect, Raw and Receipt as icons alone until `md`.
     const iconsOnPhone = hasIconButtonsOnPhone(headerVariant, topStudy);
+    // REVIEW(HOO-1701): layout 8's head stands on Solana's bright green or red, so its buttons take the fill's dark ink.
+    const onFill = headerVariant === 'explorer2-study' && topStudy === 20;
+    const onRim = headerVariant === 'explorer2-study' && topStudy === 21;
+    const fillButton = onFill ? 'ink' : onRim ? 'rim-outline' : 'outline';
     const wide = hasRail(headerVariant);
     // Layout 12 sets the head in the rail, with Inspect, the raw data and the receipt under it.
     const railFacts = headerVariant === 'explorer2-pro-rail';
@@ -144,12 +159,18 @@ export function TransactionDetailsPageClient({ params: { signature: raw } }: Pro
                         <TransactionExplanation
                             key={signature}
                             signature={signature}
+                            // REVIEW(HOO-1701): layout 8 opens the intents first, with Explain it inside them.
+                            intents={onRim ? <TransactionIntents signature={signature} /> : undefined}
+                            letters={pixelLetters}
+                            wave={waveLook}
                             layout={
-                                headerVariant === 'framed' ||
-                                headerVariant === 'current' ||
-                                hasExplorer2Parts(headerVariant)
-                                    ? 'disclosure'
-                                    : 'inline'
+                                onRim
+                                    ? 'intents'
+                                    : headerVariant === 'framed' ||
+                                        headerVariant === 'current' ||
+                                        hasExplorer2Parts(headerVariant)
+                                      ? 'disclosure'
+                                      : 'inline'
                             }
                             // REVIEW(HOO-1701): layout 13 has no label over the answer; its toggle names it.
                             label={
@@ -172,17 +193,11 @@ export function TransactionDetailsPageClient({ params: { signature: raw } }: Pro
                             // REVIEW(HOO-1701): the heroes of layouts 10 and 11 ask for an explanation, a failure's too;
                             // 13.18 asks in purple.
                             toggle={
-                                headerVariant === 'explorer2-tron'
-                                    ? 'details'
-                                    : hasExplainInHead(headerVariant, topStudy)
-                                      ? 'violet'
-                                      : blocks
-                                        ? 'accent'
-                                        : 'outline'
+                                hasExplainInHead(headerVariant, topStudy) ? 'violet' : blocks ? 'accent' : 'outline'
                             }
                             // REVIEW(HOO-1701): every layout sets Explain in purple and waits for the answer on one line
                             // of falling pixels, as 13.18 did.
-                            tint="violet"
+                            tint={onFill ? 'ringed-violet' : 'violet'}
                             loading="pixels"
                             source={headerVariant === 'explorer2-study' ? 'foot' : 'label'}
                             links={headerVariant === 'explorer2-study' ? 'underlined' : 'hover'}
@@ -195,11 +210,16 @@ export function TransactionDetailsPageClient({ params: { signature: raw } }: Pro
                             // Layout 10 downloads the raw transaction, then offers the receipt; Inspect stands beside
                             // Explain it.
                             <>
-                                <RawDownload signature={signature} labelled={iconsOnPhone ? 'md' : true} />
+                                <RawDownload
+                                    signature={signature}
+                                    labelled={iconsOnPhone ? 'md' : true}
+                                    variant={fillButton}
+                                />
                                 <ReceiptIconButtons
                                     signature={signature}
                                     labelled={iconsOnPhone ? 'md' : true}
                                     download={false}
+                                    variant={fillButton}
                                 />
                             </>
                         ) : (
@@ -221,7 +241,11 @@ export function TransactionDetailsPageClient({ params: { signature: raw } }: Pro
                     }
                     inspect={
                         blocks ? (
-                            <TransactionActions signature={signature} labelled={iconsOnPhone ? 'md' : true} />
+                            <TransactionActions
+                                signature={signature}
+                                labelled={iconsOnPhone ? 'md' : true}
+                                variant={fillButton}
+                            />
                         ) : undefined
                     }
                     // REVIEW(HOO-1701): explorer2 page sets the Summary card in its own top, beside the transaction card.
@@ -232,24 +256,47 @@ export function TransactionDetailsPageClient({ params: { signature: raw } }: Pro
                     }
                 />
             )}
+            {/* REVIEW(HOO-1701): the design menu's Changes on top sets the balance changes after the header. */}
+            {balanceBlocks && signature !== undefined && clusterStatus !== ClusterStatus.Failure && (
+                <BalanceChangeBlocks
+                    signature={signature}
+                    spacing={headerVariant === 'explorer2-study' ? 'tight' : 'loose'}
+                />
+            )}
         </>
     );
 
     return (
         <PageLayout width={wide ? 'full' : undefined}>
             {/* REVIEW(HOO-1701): the review-only design menu with the header layouts; remove before the external PR. */}
-            <DesignMenu>
+            <DesignMenu
+                label={signature !== undefined && <StudyName signature={signature} />}
+                action={signature !== undefined && <StudyCarousel signature={signature} />}
+            >
                 <HeaderVariantSection />
             </DesignMenu>
-            {/* REVIEW(HOO-1701): the pill after the logo that steps through the layouts still compared. */}
-            {signature !== undefined && <StudyCarousel signature={signature} />}
             {wide && signature !== undefined && clusterStatus !== ClusterStatus.Failure ? (
                 // REVIEW(HOO-1701): layouts 9 and 12 take the page's width: the card and the tabs down a rail on the
                 // left, the head and the rest of the page beside them; 12 sets the head in the rail too.
-                <div className="grid gap-x-6 lg:grid-cols-[18rem_minmax(0,1fr)] xl:grid-cols-[22rem_minmax(0,1fr)]">
-                    <aside className="flex min-w-0 flex-col gap-6 pt-6">
-                        <div className="mx-auto w-full max-w-[22rem]">
+                // Layout 2's rail is 40px narrower, so its card is, and the page's top padding stands as wide as its
+                // sides.
+                <div className={railGridVariants({ rail: headerVariant === 'explorer2-pro-wide' ? 'narrow' : 'wide' })}>
+                    <aside
+                        className={railAsideVariants({
+                            rail: headerVariant === 'explorer2-pro-wide' ? 'narrow' : 'wide',
+                        })}
+                    >
+                        {/* Stacked, layout 2's buttons stand 24px under the card, as layout 1's; in the rail, 16px. */}
+                        <div className="mx-auto flex w-full max-w-[22rem] flex-col gap-6 lg:gap-4">
                             <TransactionHeader signature={signature} part="card" />
+                            {/* REVIEW(HOO-1701): layout 2 sets the receipt's buttons and Inspect under its card. */}
+                            {headerVariant === 'explorer2-pro-wide' && (
+                                // Centred under the card while it stands over the rest; from its left edge in the rail.
+                                <div className="flex flex-wrap items-center justify-center gap-2 lg:justify-start">
+                                    <ReceiptIconButtons signature={signature} labelled />
+                                    <TransactionActions signature={signature} labelled />
+                                </div>
+                            )}
                         </div>
                         {railFacts && (
                             <TransactionHeader
@@ -299,7 +346,7 @@ export function TransactionDetailsPageClient({ params: { signature: raw } }: Pro
                                     <SummaryCard signature={signature} autoRefresh={autoRefresh} />
                                 )}
                                 <Suspense fallback={<LoadingCard message="Loading transaction details" />}>
-                                    {/* REVIEW(HOO-1701): layout 8 sets Fees and compute under the tabs, and names the tabs as
+                                    {/* REVIEW(HOO-1701): layout 8 sets Transaction details under the tabs, and names the tabs as
                                         explorer2 names its parts. */}
                                     <DetailsSection
                                         signature={signature}
@@ -341,6 +388,8 @@ function DetailsSection({
     const message = transaction?.message;
     const { status: clusterStatus } = useCluster();
     const { isXxl } = useBreakpoint();
+    // REVIEW(HOO-1701): the design menu's Hide unchanged folds the accounts and tokens whose balance did not change.
+    const foldUnchanged = useAtomValue(foldUnchangedAtom);
     const tabs = useTransactionTabs({ explorer2: summary !== undefined, pairs, signature });
     const refreshDetails = () => fetchDetails(signature);
 
@@ -379,9 +428,9 @@ function DetailsSection({
             )}
             {summary}
             <Suspense fallback={<LoadingCard message="Loading accounts" />}>
-                <AccountsCard signature={signature} />
+                <AccountsCard signature={signature} fold={foldUnchanged} />
             </Suspense>
-            <TokenBalancesCard signature={signature} />
+            <TokenBalancesCard signature={signature} fold={foldUnchanged} />
             {pairs ? (
                 <>
                     <InstructionLogPairs signature={signature} />
@@ -460,3 +509,17 @@ function TransactionRailTabs({ signature }: SignatureProps) {
         />
     );
 }
+
+// REVIEW(HOO-1701): the rail of layouts 2 and 12: 2's is 40px narrower, and its top padding (4px over the page's own 12px,
+// or 20px from `lg`) as wide as the page's sides.
+const railGridVariants = cva('grid gap-x-6', {
+    variants: {
+        rail: {
+            narrow: 'lg:grid-cols-[15.5rem_minmax(0,1fr)] xl:grid-cols-[19.5rem_minmax(0,1fr)]',
+            wide: 'lg:grid-cols-[18rem_minmax(0,1fr)] xl:grid-cols-[22rem_minmax(0,1fr)]',
+        },
+    },
+});
+const railAsideVariants = cva('flex min-w-0 flex-col gap-6', {
+    variants: { rail: { narrow: 'pt-1', wide: 'pt-6' } },
+});

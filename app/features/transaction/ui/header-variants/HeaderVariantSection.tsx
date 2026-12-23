@@ -1,7 +1,8 @@
 'use client';
 
-// REVIEW(HOO-1701): the design menu's switch between the header layouts; remove before the external PR.
-import { useClusterPath } from '@utils/url';
+// REVIEW(HOO-1701): the design menu's switches of the header's review and its sample transactions; remove before the
+// external PR.
+import { useBuildClusterPath } from '@utils/url';
 import { useAtom } from 'jotai';
 import { usePathname, useRouter } from 'next/navigation';
 
@@ -13,25 +14,23 @@ import {
 } from '@/app/shared/ui/design-menu';
 
 import {
+    balanceBlocksAtom,
+    foldUnchangedAtom,
     hasExplorer2Card,
     headerCardAtom,
     headerMemoAtom,
     type HeaderVariant,
     headerVariantAtom,
     LAYOUTS,
+    pixelLettersAtom,
     topStudyAtom,
+    type WaveLook,
+    waveLookAtom,
 } from '../../model/header-variant';
-
-// A transaction that landed, with a memo, and one that failed, both on mainnet.
-const SAMPLES = {
-    failed: '67BkFSVbZ27icB4PnEKxJ2LQjTXUwRCsW3xmggzuvK6MwsKmeCTcUUhrzZnqekLFnpHmMWjmdzjwFQ9FfonksHCf',
-    success: '4zEvY79dYfsknCKNePDT8bPHi5Q2mRfV6euuF7Nt48tCP2ooxiJR46mCqhbgWxr2Dj1mDkLvhMiu5bKd4KcNCrQ6',
-} as const;
-
-type Sample = keyof typeof SAMPLES | 'other';
+import { SAMPLE_GROUPS } from '../../model/sample-transactions';
 
 // A layout, or one of layout 13's by the number it was reviewed under: the menu lists the same layouts, under the same
-// numbers, as the pill after the logo, and sets aside the rest.
+// numbers a link names them by, and sets aside the rest.
 type Layout = HeaderVariant | `${HeaderVariant}:${number}`;
 
 const LAYOUT_OPTIONS: readonly DesignMenuOption<Layout>[] = LAYOUTS.map(layout => ({
@@ -40,10 +39,16 @@ const LAYOUT_OPTIONS: readonly DesignMenuOption<Layout>[] = LAYOUTS.map(layout =
     value: layout.study === undefined ? layout.variant : `${layout.variant}:${layout.study}`,
 }));
 
-const SAMPLE_OPTIONS = [
-    { label: 'Success', value: 'success' },
-    { label: 'Failed', value: 'failed' },
-] as const satisfies readonly { label: string; value: Sample }[];
+const SAMPLE_OPTIONS = SAMPLE_GROUPS.map(({ title, samples }) => ({
+    options: samples.map(({ name, signature }) => ({ label: name, value: signature })),
+    title,
+}));
+
+const WAVE_OPTIONS: readonly DesignMenuOption<WaveLook>[] = [
+    { label: 'Noise', value: 'noise' },
+    { label: 'Wave', value: 'smooth' },
+    { label: 'Pixels', value: 'pixels' },
+];
 
 export function HeaderVariantSection() {
     const [variant, setVariant] = useAtom(headerVariantAtom);
@@ -56,15 +61,13 @@ export function HeaderVariantSection() {
     };
     const [card, setCard] = useAtom(headerCardAtom);
     const [memo, setMemo] = useAtom(headerMemoAtom);
+    const [fold, setFold] = useAtom(foldUnchangedAtom);
+    const [blocks, setBlocks] = useAtom(balanceBlocksAtom);
+    const [letters, setLetters] = useAtom(pixelLettersAtom);
+    const [wave, setWave] = useAtom(waveLookAtom);
     const router = useRouter();
-    const pathname = usePathname();
-    const successPath = useClusterPath({ pathname: `/tx/${SAMPLES.success}` });
-    const failedPath = useClusterPath({ pathname: `/tx/${SAMPLES.failed}` });
-    const sample: Sample = pathname.endsWith(SAMPLES.success)
-        ? 'success'
-        : pathname.endsWith(SAMPLES.failed)
-          ? 'failed'
-          : 'other';
+    const buildPath = useBuildClusterPath();
+    const shown = usePathname().split('/').at(2) ?? '';
     return (
         <>
             <DesignMenuSection title="Transaction header">
@@ -79,14 +82,24 @@ export function HeaderVariantSection() {
                 )}
                 <DesignMenuSwitch label="Memo" checked={memo} onCheckedChange={setMemo} />
             </DesignMenuSection>
-            <DesignMenuSection title="Transaction">
-                <DesignMenuOptions<Sample>
-                    layout="pairs"
-                    options={SAMPLE_OPTIONS}
-                    value={sample}
-                    onChange={value => router.push(value === 'failed' ? failedPath : successPath)}
-                />
+            <DesignMenuSection title="Explain it motion">
+                <DesignMenuSwitch label="Letters fall as pixels" checked={letters} onCheckedChange={setLetters} />
+                <DesignMenuOptions<WaveLook> options={WAVE_OPTIONS} value={wave} onChange={setWave} />
             </DesignMenuSection>
+            <DesignMenuSection title="Balances">
+                <DesignMenuSwitch label="Hide unchanged" checked={fold} onCheckedChange={setFold} />
+                <DesignMenuSwitch label="Changes on top" checked={blocks} onCheckedChange={setBlocks} />
+            </DesignMenuSection>
+            {SAMPLE_OPTIONS.map(({ title, options }) => (
+                <DesignMenuSection key={title} title={title}>
+                    <DesignMenuOptions
+                        layout="pairs"
+                        options={options}
+                        value={shown}
+                        onChange={signature => router.push(buildPath(`/tx/${signature}`), { scroll: false })}
+                    />
+                </DesignMenuSection>
+            ))}
         </>
     );
 }

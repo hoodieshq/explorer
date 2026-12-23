@@ -48,7 +48,7 @@ describe('TransactionHeader', () => {
         renderHeader({ parsed: MOCK_FAILED_TX, status: MOCK_FAILED_STATUS });
 
         expect(await findTitle('Transfer failed')).toBeInTheDocument();
-        expect(header()).toHaveTextContent('Instruction 1: generic instruction error. Only the fee was charged.');
+        expect(header()).toHaveTextContent('Instruction 1: generic instruction error. Only the fee was charged');
     });
 
     it('should state the error from the status alone while the details fetch is open', async () => {

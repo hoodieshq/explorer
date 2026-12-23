@@ -1,5 +1,6 @@
 // TODO(fsd): relocate this module to @shared or the appropriate feature/entity layer.
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
+import { cva } from 'class-variance-authority';
 import * as React from 'react';
 
 import { cn } from '@/app/components/shared/utils';
@@ -78,25 +79,43 @@ TooltipTrigger.displayName = 'TooltipTrigger';
 function TooltipContent({
     className,
     sideOffset = 0,
+    look = 'tip',
     children,
     ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Content>) {
+}: React.ComponentProps<typeof TooltipPrimitive.Content> & {
+    /**
+     * `menu` is for a list to read or follow on a hover, set as the navbar's cluster dropdown is: its ground, rim,
+     * shadow and text size, and no arrow, so `sideOffset` is its whole distance from the trigger.
+     */
+    look?: 'tip' | 'menu';
+}) {
     return (
         <TooltipPrimitive.Portal>
             <TooltipPrimitive.Content
                 data-slot="tooltip-content"
                 sideOffset={sideOffset}
-                className={cn(
-                    'origin-(--radix-tooltip-content-transform-origin) z-50 w-fit text-balance rounded-md bg-neutral-900 px-3 py-1.5 text-xs text-neutral-50 animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2',
-                    className,
-                )}
+                className={cn(contentVariants({ look }), className)}
                 {...props}
             >
                 {children}
-                <TooltipPrimitive.Arrow className="fill-primary z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-0 rounded-[2px] fill-transparent" />
+                {look === 'tip' && (
+                    <TooltipPrimitive.Arrow className="fill-primary z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-0 rounded-[2px] fill-transparent" />
+                )}
             </TooltipPrimitive.Content>
         </TooltipPrimitive.Portal>
     );
 }
+
+const contentVariants = cva(
+    'origin-(--radix-tooltip-content-transform-origin) z-50 w-fit rounded-md animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2',
+    {
+        variants: {
+            look: {
+                menu: 'border border-solid border-outer-space-800 bg-outer-space-900 p-1.5 text-sm text-white shadow-[0_16px_48px_-16px_rgba(0,0,0,0.9)]',
+                tip: 'text-balance bg-neutral-900 px-3 py-1.5 text-xs text-neutral-50',
+            },
+        },
+    },
+);
 
 export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider };

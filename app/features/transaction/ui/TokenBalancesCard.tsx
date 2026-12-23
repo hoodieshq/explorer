@@ -16,8 +16,15 @@ import { DataListCard, DataListRow } from '@/app/shared/ui/DataListCard';
 import { ROW_PADDING } from '@/app/shared/ui/spacing';
 
 import { generateTokenBalanceRows, type TokenBalanceRow } from '../lib/token-balance-rows';
+import { UnchangedRows } from './UnchangedRows';
 
-export function TokenBalancesCard({ signature }: SignatureProps) {
+export function TokenBalancesCard({
+    signature,
+    fold = false,
+}: SignatureProps & {
+    /** REVIEW(HOO-1701): list the tokens whose balance changed, the rest behind a button. */
+    fold?: boolean;
+}) {
     const details = useTransactionDetails(signature);
 
     if (!details) {
@@ -39,14 +46,15 @@ export function TokenBalancesCard({ signature }: SignatureProps) {
         return null;
     }
 
-    return <TokenBalancesCardInner rows={rows} />;
+    return <TokenBalancesCardInner rows={rows} fold={fold} />;
 }
 
 export type TokenBalancesCardInnerProps = {
     rows: TokenBalanceRow[];
+    fold?: boolean;
 };
 
-export function TokenBalancesCardInner({ rows }: TokenBalancesCardInnerProps) {
+export function TokenBalancesCardInner({ rows, fold = false }: TokenBalancesCardInnerProps) {
     const { cluster, genesisHash } = useCluster();
     const { tokenInfos } = useTokenInfos({
         cluster,
@@ -54,21 +62,34 @@ export function TokenBalancesCardInner({ rows }: TokenBalancesCardInnerProps) {
         includeOnChainFallback: true,
         mints: rows.map(row => row.mint),
     });
+    const rendered = rows.map((row, index) => ({
+        changed: !row.delta.isZero(),
+        row: (
+            <TokenBalanceRow
+                index={index}
+                key={row.account.toBase58() + row.mint}
+                account={row.account}
+                owner={row.owner}
+                delta={row.delta}
+                balance={row.balance}
+                mint={row.mint}
+                units={tokenInfos.get(row.mint)?.symbol || 'tokens'}
+            />
+        ),
+    }));
 
     return (
         <DataListCard id="tokens" title="Tokens" className="mb-6">
-            {rows.map((row, index) => (
-                <TokenBalanceRow
-                    index={index}
-                    key={row.account.toBase58() + row.mint}
-                    account={row.account}
-                    owner={row.owner}
-                    delta={row.delta}
-                    balance={row.balance}
-                    mint={row.mint}
-                    units={tokenInfos.get(row.mint)?.symbol || 'tokens'}
-                />
-            ))}
+            {fold ? (
+                <>
+                    {rendered.filter(({ changed }) => changed).map(({ row }) => row)}
+                    <UnchangedRows count={rendered.filter(({ changed }) => !changed).length} noun="token">
+                        {rendered.filter(({ changed }) => !changed).map(({ row }) => row)}
+                    </UnchangedRows>
+                </>
+            ) : (
+                rendered.map(({ row }) => row)
+            )}
         </DataListCard>
     );
 }

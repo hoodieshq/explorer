@@ -31,7 +31,8 @@ import {
     ProgramsAndMemo,
     RailFacts,
 } from './header-variants/VariantHeaders';
-import { FailureSentence, OutcomeDetail, OutcomeHeadline } from './OutcomeHeadline';
+import { FailureSentence, OutcomeDetail, OutcomeHeadline, SentParties } from './OutcomeHeadline';
+import { TransactionSignalsNotes } from './TransactionSignalsNotes';
 
 // REVIEW(HOO-1701): loaded only when the explorer2 page layout is picked, with the explorer2 faces it brings. The layout
 // is picked in the browser, so it skips the server; that also gives it a Suspense boundary of its own, so its loading
@@ -90,7 +91,7 @@ export function TransactionHeader({
     const status = useTransactionStatus(signature);
     const info = status?.data?.info ?? undefined;
     const details = useTransactionDetails(signature);
-    const { outcome, programs } = useOutcomeSummary({ details, info, signature });
+    const { outcome, programs, signals } = useOutcomeSummary({ details, info, signature });
     // REVIEW(HOO-1701): the header layout picked in the design menu; keep one before the external PR.
     const variant = useHeaderVariant();
     const showCard = useHeaderCard();
@@ -140,6 +141,13 @@ export function TransactionHeader({
                 // Layout 3's card is smaller; its corners keep their type.
                 corners={variant === 'explorer2-tron' ? 'fixed' : 'scale'}
                 unitPlace={variant === 'explorer2-tron' ? 'below' : 'beside'}
+                smallText={variant === 'explorer2-pro-story' ? 'floor' : 'scale'}
+                // Layout 2's card tells whom from and to under its line, as the head's title did.
+                lede={
+                    variant === 'explorer2-pro-wide' && outcome.kind === 'sent' ? (
+                        <SentParties outcome={outcome} plain />
+                    ) : undefined
+                }
                 settled={describeSettled(info?.confirmations)}
                 details={getCardDetails({
                     blockTime: facts.blockTime,
@@ -236,6 +244,7 @@ export function TransactionHeader({
                     inspect={inspect}
                     settled={describeSettled(info?.confirmations)}
                     id="overview"
+                    notes={<TransactionSignalsNotes signals={signals} />}
                     failure={
                         failed ? (
                             <FailureCard
@@ -271,6 +280,7 @@ export function TransactionHeader({
                     headlineInCard={variant === 'explorer2-pro-story'}
                     statusInCard={isExplorer2Story(variant) && card !== undefined}
                     head={variant !== 'explorer2-pro-rail'}
+                    headCell={variant !== 'explorer2-pro-wide'}
                     id={isExplorer2Story(variant) ? 'overview' : undefined}
                     failure={
                         failureInBlock && outcome.kind === 'failed' ? (
@@ -310,6 +320,7 @@ export function TransactionHeader({
             className="pt-8 sm:pt-14 md:pt-16 lg:pt-[4.5rem] xl:pt-20"
         >
             <OutcomeDetail outcome={outcome} />
+            <TransactionSignalsNotes signals={signals} />
             {/* REVIEW(HOO-1701): the programs and the memo in a frame, as in the framed layout. With the header's 6px
                 gap, under the outcome 24px on a phone, 36px from `sm`, 40px from `md`, 44px from `lg`, 48px from `xl`. */}
             <div className="mt-[1.125rem] sm:mt-[1.875rem] md:mt-[2.125rem] lg:mt-[2.375rem] xl:mt-[2.625rem]">

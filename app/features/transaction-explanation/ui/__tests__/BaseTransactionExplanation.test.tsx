@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { BaseTransactionExplanation } from '../BaseTransactionExplanation';
 
@@ -39,6 +40,90 @@ describe('BaseTransactionExplanation', () => {
             (_, element) => element?.tagName === 'DIV' && element.textContent === 'Sent 1.5\u00A0SOL to\u00A07xKX…gAsU',
         );
         expect(headline).toBeInTheDocument();
+    });
+
+    describe('intents', () => {
+        const READY = {
+            explanation: {
+                failure: null,
+                headline: [{ text: 'Sent funds', type: 'text' as const }],
+                kind: 'transfer' as const,
+                note: null,
+                steps: [],
+            },
+            status: 'ready' as const,
+        };
+        const shared = { instructionCount: 1, intents: <p>Transfer 1 SOL</p>, layout: 'intents' as const };
+
+        it('should offer Intents alone until it is opened', () => {
+            render(
+                <BaseTransactionExplanation
+                    {...shared}
+                    state={{ status: 'idle' }}
+                    onExplain={vi.fn()}
+                    onCollapse={vi.fn()}
+                />,
+            );
+
+            expect(screen.getByRole('button', { name: 'Intents' })).toHaveAttribute('aria-expanded', 'false');
+            expect(screen.queryByText('Transfer 1 SOL')).not.toBeInTheDocument();
+            expect(screen.queryByRole('button', { name: 'Explain it' })).not.toBeInTheDocument();
+        });
+
+        it('should show the intents with Explain it inside when it is open', async () => {
+            const onExplain = vi.fn();
+            render(
+                <BaseTransactionExplanation
+                    {...shared}
+                    open
+                    state={{ status: 'idle' }}
+                    onExplain={onExplain}
+                    onCollapse={vi.fn()}
+                />,
+            );
+
+            expect(screen.getByText('Transfer 1 SOL')).toBeInTheDocument();
+            await userEvent.click(screen.getByRole('button', { name: 'Explain it' }));
+            expect(onExplain).toHaveBeenCalledTimes(1);
+        });
+
+        it('should switch between the answer and the intents once there is an answer', async () => {
+            const onView = vi.fn();
+            render(
+                <BaseTransactionExplanation
+                    {...shared}
+                    open
+                    view="explanation"
+                    state={READY}
+                    onExplain={vi.fn()}
+                    onCollapse={vi.fn()}
+                    onView={onView}
+                />,
+            );
+
+            expect(screen.getByText('Sent funds')).toBeInTheDocument();
+            expect(screen.queryByText('Transfer 1 SOL')).not.toBeInTheDocument();
+            expect(screen.queryByRole('button', { name: 'Explain it' })).not.toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Explanation' })).toHaveAttribute('aria-pressed', 'true');
+            await userEvent.click(screen.getByRole('button', { name: 'Intents', pressed: false }));
+            expect(onView).toHaveBeenCalledWith('intents');
+        });
+
+        it('should leave the intents without Explain it where the Explorer cannot explain', () => {
+            render(
+                <BaseTransactionExplanation
+                    {...shared}
+                    open
+                    canExplain={false}
+                    state={{ status: 'idle' }}
+                    onExplain={vi.fn()}
+                    onCollapse={vi.fn()}
+                />,
+            );
+
+            expect(screen.getByText('Transfer 1 SOL')).toBeInTheDocument();
+            expect(screen.queryByRole('button', { name: 'Explain it' })).not.toBeInTheDocument();
+        });
     });
 
     describe('disclosure', () => {

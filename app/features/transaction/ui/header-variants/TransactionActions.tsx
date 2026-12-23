@@ -20,7 +20,8 @@ export function TransactionActions({
     labelled = false,
 }: {
     signature: string;
-    variant?: 'outline' | 'ghost';
+    /** REVIEW(HOO-1701): `ink` on layout 8's bright head. */
+    variant?: 'outline' | 'ghost' | 'ink' | 'rim-outline';
     /** Layout 8 names the button beside its icon. */
     labelled?: Labelled;
 }) {
@@ -41,14 +42,17 @@ export function TransactionActions({
 
 /**
  * REVIEW(HOO-1701): layout 10's download: the transaction's raw message, in hex, base58 or base64, as the Summary card
- * offers it. The Fees and compute card under the tabs fetches it; the button waits for it.
+ * offers it. The Transaction details card under the tabs fetches it; the button waits for it.
  */
 export function RawDownload({
     signature,
     labelled = true,
+    variant = 'outline',
 }: {
     signature: string;
     labelled?: Exclude<Labelled, false>;
+    /** `ink` on layout 8's bright head. */
+    variant?: 'outline' | 'ink' | 'rim-outline';
 }) {
     const raw = useRawTransactionDetails(signature);
     const data = raw?.data?.raw?.messageBytes;
@@ -59,7 +63,7 @@ export function RawDownload({
             error={raw?.status === FetchStatus.FetchFailed ? new Error('Failed to fetch raw transaction') : undefined}
         >
             <Button
-                variant="outline"
+                variant={variant}
                 size="sm"
                 disabled={data === undefined}
                 title={labelled === true ? undefined : 'Raw'}

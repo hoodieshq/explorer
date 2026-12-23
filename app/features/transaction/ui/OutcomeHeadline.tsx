@@ -1,3 +1,5 @@
+import { Address } from '@components/common/Address';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@components/shared/ui/tooltip';
 import { useTokenInfos } from '@entities/token-info';
 import { useCluster } from '@providers/cluster';
 import type { PublicKey } from '@solana/web3.js';
@@ -10,14 +12,18 @@ import React from 'react';
 
 import { getAmountMultiplier, useScaledUiAmountMultiplier } from '@/app/providers/accounts/tokens';
 
+import { isNft } from '../lib/balance-change';
 import {
     type BalanceChange,
     type FailureCause,
     formatOutcomeAmount,
+    getFlows,
     type InvokedProgram,
+    type KnownAction,
     type OutcomeSummary,
     type Recipient,
 } from '../lib/outcome-summary';
+import { shortAddress } from '../lib/transaction-card';
 
 type ShownOutcome = Exclude<OutcomeSummary, { kind: 'unknown' }>;
 
@@ -35,11 +41,21 @@ export function OutcomeHeadline({
     plain?: boolean;
     parties?: 'title' | 'apart';
 }) {
+    // A headline inside an `InkAddresses` keeps its addresses in the ink around it too.
+    const inherited = React.useContext(PlainAddresses);
     return (
-        <PlainAddresses.Provider value={plain}>
+        <PlainAddresses.Provider value={plain || inherited}>
             <HeadlineWords outcome={outcome} parties={parties} />
         </PlainAddresses.Provider>
     );
+}
+
+/**
+ * REVIEW(HOO-1701): sets every address of the headlines and lines inside it in the ink around them, not the page's link
+ * green, for a coloured ground (layout 8's tinted head).
+ */
+export function InkAddresses({ children }: { children: React.ReactNode }) {
+    return <PlainAddresses.Provider value>{children}</PlainAddresses.Provider>;
 }
 
 /**
@@ -54,9 +70,10 @@ export function SentParties({
     /** REVIEW(HOO-1701): the addresses in the line's own ink, as `OutcomeHeadline`'s `plain` sets them on a fill. */
     plain?: boolean;
 }) {
+    const inherited = React.useContext(PlainAddresses);
     const section = outcome.paid.kind === 'sol' ? ACCOUNTS_SECTION : TOKENS_SECTION;
     return (
-        <PlainAddresses.Provider value={plain}>
+        <PlainAddresses.Provider value={plain || inherited}>
             from{NBSP}
             <Party party={outcome.sender} section={section} />
             {outcome.recipient && (
@@ -71,13 +88,68 @@ export function SentParties({
 
 function Party({ party, section }: { party: Recipient; section: string }) {
     if (party.kind === 'account') return <AddressLink address={party.address.toBase58()} />;
-    return <SectionLink section={section}>{`${party.count} accounts`}</SectionLink>;
+    return (
+        <AccountsLink addresses={party.addresses} section={section}>
+            {`${party.addresses.length} accounts`}
+        </AccountsLink>
+    );
+}
+
+/**
+ * A count of accounts: a hover or the keyboard's focus lists them, a click goes to the section with their balance
+ * changes.
+ */
+function AccountsLink({
+    addresses,
+    section,
+    children,
+}: {
+    addresses: PublicKey[];
+    section: string;
+    children: React.ReactNode;
+}) {
+    return (
+        <Tooltip>
+            <TooltipTrigger asChild>
+                <a href={`#${section}`} onClick={event => goToSection(event, section)}>
+                    {children}
+                </a>
+            </TooltipTrigger>
+            {/* The label stands in for the copy of the list a tooltip keeps for screen readers, whose links and buttons
+                the Tab key would stop at unseen. */}
+            <TooltipContent
+                aria-label={addresses.map(address => address.toBase58()).join(', ')}
+                // Under the words and close to them, from their left edge, as the navbar's cluster dropdown opens.
+                look="menu"
+                side="bottom"
+                align="start"
+                sideOffset={4}
+                collisionPadding={16}
+            >
+                <ul className="m-0 flex max-h-60 list-none flex-col gap-0.5 overflow-y-auto p-0">
+                    {addresses.map(address => (
+                        <li key={address.toBase58()} className="px-3 py-1.5">
+                            {/* Shortened by its fallback, not to the room it has: an address cut to its room opens a
+                                tooltip of its own, which would close this one. */}
+                            <Address
+                                pubkey={address}
+                                fallbackText={shortAddress(address.toBase58())}
+                                link
+                                noNicknameEditing
+                            />
+                        </li>
+                    ))}
+                </ul>
+            </TooltipContent>
+        </Tooltip>
+    );
 }
 
 const ACCOUNTS_SECTION = 'accounts';
 const TOKENS_SECTION = 'tokens';
 
 function HeadlineWords({ outcome, parties }: { outcome: ShownOutcome; parties: 'title' | 'apart' }) {
+    if (outcome.kind !== 'failed' && outcome.action) return <ActionWords action={outcome.action} />;
     switch (outcome.kind) {
         case 'failed':
             return <>{outcome.attempt ?? 'Transaction'} failed</>;
@@ -111,7 +183,7 @@ function HeadlineWords({ outcome, parties }: { outcome: ShownOutcome; parties: '
                     Sent <Amount change={outcome.paid} />
                     {parties === 'title' &&
                         outcome.recipient?.kind === 'accounts' &&
-                        ` to ${outcome.recipient.count} accounts`}
+                        ` to ${outcome.recipient.addresses.length} accounts`}
                     {parties === 'title' && outcome.recipient?.kind === 'account' && (
                         <>
                             {` to${NBSP}`}
@@ -131,22 +203,122 @@ function HeadlineWords({ outcome, parties }: { outcome: ShownOutcome; parties: '
     }
 }
 
+/** An action the Explorer names itself: "Staked 1 SOL for 0.9 JitoSOL", "Upgraded a program". */
+function ActionWords({ action: { words, amounts, price, tail } }: { action: KnownAction }) {
+    return (
+        <>
+            {words}
+            {amounts.length > 0 && ' '}
+            <AssetList changes={amounts} />
+            {price.length > 0 && ' for '}
+            <AssetList changes={price} />
+            {tail !== undefined && ` ${tail}`}
+        </>
+    );
+}
+
+/** Amounts, with an NFT among them by its name: "1 Mad Lad #1" would read as a count. */
+function AssetList({ changes }: { changes: BalanceChange[] }) {
+    return changes.map((change, index) => (
+        <React.Fragment key={change.kind === 'sol' ? 'sol' : change.mint}>
+            {listSeparator(index, changes.length)}
+            {isNft(change) ? <TokenLabel mint={change.mint} preferName /> : <Amount change={change} />}
+        </React.Fragment>
+    ));
+}
+
 /**
- * The line under the title: why the transaction failed or, when the signer paid only the fee, whose tokens changed
- * instead.
+ * The line under the title: why the transaction failed; what the signer paid or got, when the title names the action
+ * without its amounts; or, when the signer paid only the fee, whose tokens changed instead.
  */
 export function OutcomeDetail({ outcome }: { outcome: ShownOutcome }) {
     if (outcome.kind === 'failed') {
         return (
             <div className="text-lg text-red-400">
-                <FailureSentence cause={outcome.cause} /> Only the fee was charged.
+                <FailureSentence cause={outcome.cause} /> Only the fee was charged
             </div>
         );
     }
-    if (outcome.kind === 'signed' && outcome.tokenHolders.length > 0) {
+    if (outcome.kind === 'signed') {
+        if (outcome.tokenHolders.length === 0 && outcome.tip === undefined) return undefined;
+        // A line under the title ends without a period, as a title does: one stands only between two sentences.
         return (
             <div className="text-lg text-outer-space-300">
-                The signer paid only the fee. <TokenHolders holders={outcome.tokenHolders} />
+                {outcome.tip === undefined ? (
+                    'The signer paid only the fee'
+                ) : (
+                    <>
+                        The signer paid only the fee and a Jito tip of{NBSP}
+                        <Amount change={{ delta: outcome.tip, kind: 'sol' }} />
+                    </>
+                )}
+                {outcome.tokenHolders.length > 0 && (
+                    <>
+                        {'. '}
+                        <TokenHolders holders={outcome.tokenHolders} />
+                    </>
+                )}
+            </div>
+        );
+    }
+    const places = outcome.action?.places ?? [];
+    const where = places.length > 0 && (
+        // The accounts the action names, set as a transfer's parties are: "from stake account A to B".
+        <div className="text-lg text-outer-space-300" data-testid="action-places">
+            {places.map(({ words, address }, index) => (
+                <React.Fragment key={address}>
+                    {index > 0 && ' '}
+                    {words}
+                    {NBSP}
+                    <AddressLink address={address} />
+                </React.Fragment>
+            ))}
+        </div>
+    );
+    if (outcome.action?.amounts.length === 0) {
+        // In plain "paid" and "received": the verb of the balances ("Sold", "Swapped") would name a second action.
+        const { paid, received } = getFlows(outcome);
+        return (
+            <>
+                {where}
+                <div className="text-lg text-outer-space-300">
+                    The signer{paid.length > 0 && ' paid '}
+                    <AssetList changes={paid} />
+                    {paid.length > 0 && received.length > 0 && ' and'}
+                    {received.length > 0 && ' received '}
+                    <AssetList changes={received} />
+                </div>
+            </>
+        );
+    }
+    if (where) return where;
+    // Whom the signer got it from or sold it to, as a transfer's line says its parties: the accounts whose balances
+    // moved the other way, and the program it went through. Neither says what the payment was for.
+    const from = outcome.kind === 'received' || outcome.kind === 'bought' ? outcome.source : undefined;
+    const to = outcome.kind === 'sold' ? outcome.recipient : undefined;
+    const via =
+        outcome.kind === 'received' || outcome.kind === 'bought' || outcome.kind === 'sold' ? outcome.via : undefined;
+    if (from || to || via) {
+        // The section that lists what moved: the item's when one was traded, else what was received.
+        const moved =
+            outcome.kind === 'received' ? outcome.received.at(0) : 'item' in outcome ? outcome.item : undefined;
+        const section = moved?.kind === 'sol' ? ACCOUNTS_SECTION : TOKENS_SECTION;
+        const party = from ?? to;
+        return (
+            <div className="text-lg text-outer-space-300" data-testid="outcome-parties">
+                {party && (
+                    <>
+                        {from ? 'from' : 'to'}
+                        {NBSP}
+                        <Party party={party} section={section} />
+                    </>
+                )}
+                {via && (
+                    <>
+                        {party && ' '}via{NBSP}
+                        <ProgramLink {...via} />
+                    </>
+                )}
             </div>
         );
     }
@@ -211,25 +383,22 @@ export function ProgramList({
     );
 }
 
-/**
- * A link to a section of the page: "N more" to the list of programs (`InstructionsSection`), a count of accounts to
- * their balance changes. The tabs' own link scrolls there clear of their sticky bar, so a click goes through it when
- * the bar shows one; else the anchor does.
- */
+/** A link to a section of the page: "N more" to the list of programs (`InstructionsSection`). */
 function SectionLink({ section, children }: { section: string; children: React.ReactNode }) {
     return (
-        <a
-            href={`#${section}`}
-            onClick={event => {
-                const tab = document.querySelector<HTMLAnchorElement>(`a[role="tab"][href="#${section}"]`);
-                if (!tab) return;
-                event.preventDefault();
-                tab.click();
-            }}
-        >
+        <a href={`#${section}`} onClick={event => goToSection(event, section)}>
             {children}
         </a>
     );
+}
+
+// The tabs' own link scrolls to a section clear of their sticky bar, so a click goes through it when the bar shows one;
+// else the anchor does.
+function goToSection(event: React.MouseEvent, section: string) {
+    const tab = document.querySelector<HTMLAnchorElement>(`a[role="tab"][href="#${section}"]`);
+    if (!tab) return;
+    event.preventDefault();
+    tab.click();
 }
 
 const PROGRAMS_SECTION = 'programs';
@@ -268,7 +437,7 @@ function endSentence(text: string): string {
     return ['.', '!', '?'].some(mark => text.endsWith(mark)) ? text : `${text}.`;
 }
 
-function AmountList({ changes }: { changes: BalanceChange[] }) {
+export function AmountList({ changes }: { changes: BalanceChange[] }) {
     return changes.map((change, index) => (
         <React.Fragment key={change.kind === 'sol' ? 'sol' : change.mint}>
             {listSeparator(index, changes.length)}
@@ -282,7 +451,7 @@ function listSeparator(index: number, count: number): string {
     return index === count - 1 ? ' and ' : ', ';
 }
 
-function Amount({ change }: { change: BalanceChange }) {
+export function Amount({ change }: { change: BalanceChange }) {
     if (change.kind === 'sol')
         return <>{`${formatOutcomeAmount(change.delta.dividedBy(LAMPORTS_PER_SOL))}${NBSP}SOL`}</>;
     return <TokenAmount mint={change.mint} delta={change.delta} />;
@@ -304,7 +473,7 @@ function TokenAmount({ mint, delta }: { mint: string; delta: BalanceChange['delt
  * The token's symbol (its name for an NFT), linked to the mint. Jupiter lists most tokens; the on-chain
  * metadata names the rest, as in the Token Balances card. The short mint stands in while neither is known.
  */
-function TokenLabel({ mint, preferName }: { mint: string; preferName?: boolean }) {
+export function TokenLabel({ mint, preferName }: { mint: string; preferName?: boolean }) {
     const { cluster, genesisHash } = useCluster();
     const mints = React.useMemo(() => [mint], [mint]);
     const tokenInfo = useTokenInfos({ cluster, genesisHash, includeOnChainFallback: true, mints }).tokenInfos.get(mint);
@@ -319,7 +488,17 @@ function TokenLabel({ mint, preferName }: { mint: string; preferName?: boolean }
  */
 function TokenHolders({ holders }: { holders: PublicKey[] }) {
     const [first, second] = holders.map(holder => holder.toBase58());
-    if (holders.length > NAMED_HOLDER_COUNT || !first) return <>Tokens of {holders.length} other accounts changed.</>;
+    if (holders.length > NAMED_HOLDER_COUNT || !first) {
+        return (
+            <>
+                Tokens of{' '}
+                <AccountsLink addresses={holders} section={TOKENS_SECTION}>
+                    {`${holders.length} other accounts`}
+                </AccountsLink>{' '}
+                changed
+            </>
+        );
+    }
     return (
         <>
             {`Tokens of${NBSP}`}
@@ -330,7 +509,7 @@ function TokenHolders({ holders }: { holders: PublicKey[] }) {
                     <AddressLink address={second} />
                 </>
             )}{' '}
-            changed.
+            changed
         </>
     );
 }
@@ -339,7 +518,7 @@ function TokenHolders({ holders }: { holders: PublicKey[] }) {
 const PlainAddresses = React.createContext(false);
 
 /** A hover marks every place the page shows the same address, as `Address` does in the cards below. */
-function AddressLink({ address, label }: { address: string; label?: string | undefined }) {
+export function AddressLink({ address, label }: { address: string; label?: string | undefined }) {
     const path = useClusterPath({ pathname: `/address/${address}` });
     const plain = React.useContext(PlainAddresses);
     if (plain) {

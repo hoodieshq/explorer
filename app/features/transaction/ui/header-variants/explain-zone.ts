@@ -79,3 +79,11 @@ export const EXPLAIN_ZONE_STYLE: React.CSSProperties = buildSimZoneStyle({
     sparkle: [0.765, 0.608, 1],
     tint: [0.165, 0.114, 0.251],
 });
+
+// 21's head: the same grain on a dark shade of how it ended, Solana's green or the failure's red, as the answer's is on
+// its dark purple, though fainter, closer to the card's grey; the tint a shade of the ground, the sparkles the colour
+// lightened.
+export const HEAD_ZONE_STYLE: Record<'failed' | 'success', React.CSSProperties> = {
+    failed: buildSimZoneStyle({ base: '#2b1c1f', sparkle: [0.85, 0.6, 0.6], tint: [0.19, 0.12, 0.13] }),
+    success: buildSimZoneStyle({ base: '#142a24', sparkle: [0.5, 0.8, 0.7], tint: [0.09, 0.18, 0.15] }),
+};

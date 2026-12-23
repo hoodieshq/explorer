@@ -22,6 +22,7 @@ import { ROW_PADDING } from '@/app/shared/ui/spacing';
 import { AccountBadges } from './AccountBadges';
 import { AccountDetailDrawer } from './AccountDetailDrawer';
 import { AccountExpandedContent } from './AccountExpandedContent';
+import { UnchangedRows } from './UnchangedRows';
 
 type TransactionAccountRowProps = {
     account: ParsedMessageAccount;
@@ -153,7 +154,13 @@ const TransactionAccountRow = React.memo(function TransactionAccountRow({
     );
 });
 
-export function AccountsCard({ signature }: SignatureProps) {
+export function AccountsCard({
+    signature,
+    fold = false,
+}: SignatureProps & {
+    /** REVIEW(HOO-1701): list the accounts whose balance changed, the rest behind a button. */
+    fold?: boolean;
+}) {
     const details = useTransactionDetails(signature);
     // One breakpoint subscription for the whole card — rows read `isDesktop` as a prop instead of each
     // registering its own matchMedia listeners.
@@ -192,18 +199,21 @@ export function AccountsCard({ signature }: SignatureProps) {
         const post = meta.postBalances.at(index);
         const pre = meta.preBalances.at(index);
         invariant(post !== undefined && pre !== undefined, `balance index ${index} out of range`);
-        return (
-            <TransactionAccountRow
-                key={address}
-                account={account}
-                address={address}
-                index={index}
-                isDesktop={isDesktop}
-                message={message}
-                post={post}
-                pre={pre}
-            />
-        );
+        return {
+            changed: post !== pre,
+            row: (
+                <TransactionAccountRow
+                    key={address}
+                    account={account}
+                    address={address}
+                    index={index}
+                    isDesktop={isDesktop}
+                    message={message}
+                    post={post}
+                    pre={pre}
+                />
+            ),
+        };
     });
 
     const footer = totalAccountSize !== undefined && totalAccountSize > 0 && (
@@ -222,7 +232,16 @@ export function AccountsCard({ signature }: SignatureProps) {
 
     return (
         <DataListCard id="accounts" title="Accounts &amp; SOL balance" className="mb-6" footer={footer}>
-            {accountRows}
+            {fold ? (
+                <>
+                    {accountRows.filter(({ changed }) => changed).map(({ row }) => row)}
+                    <UnchangedRows count={accountRows.filter(({ changed }) => !changed).length} noun="account">
+                        {accountRows.filter(({ changed }) => !changed).map(({ row }) => row)}
+                    </UnchangedRows>
+                </>
+            ) : (
+                accountRows.map(({ row }) => row)
+            )}
         </DataListCard>
     );
 }

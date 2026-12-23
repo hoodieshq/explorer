@@ -81,7 +81,8 @@ export function FundsHighlight({ accounts, transfers }: { accounts: FundAccount[
     );
 }
 
-function FundsList({
+/** A list of where the money went under its name, its first five rows and the rest on request. */
+export function FundsList({
     label,
     columns,
     rows,

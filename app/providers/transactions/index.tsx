@@ -14,7 +14,7 @@ import React from 'react';
 import { withNumbersInsteadOfBigInts } from '@/app/shared/lib/bigint-to-number';
 import { Logger } from '@/app/shared/lib/logger';
 
-import { DetailsProvider } from './parsed';
+import { type Details, DetailsProvider, StateContext as DetailsStateContext } from './parsed';
 import { getPretendError, getPretendFailure, pretendFailureAtom } from './pretend-failure';
 import { RawDetailsProvider } from './raw';
 
@@ -129,13 +129,18 @@ export function useTransactionStatus(
     const entry = useCacheEntry(context.entries, signature);
     // REVIEW(HOO-1701): a sample success shown as its failure.
     const pretended = useAtomValue(pretendFailureAtom);
-    const failure = pretended === signature ? getPretendFailure(signature) : undefined;
+    // How it would fail is read off its details, which a tree of the status alone does not have.
+    const details = useCacheEntry(React.useContext(DetailsStateContext)?.entries ?? NO_ENTRIES, signature);
+    const transactionWithMeta = details?.data?.transactionWithMeta;
     return React.useMemo(() => {
         const info = entry?.data?.info;
+        const failure = pretended === signature ? getPretendFailure(signature, transactionWithMeta) : undefined;
         if (!failure || !entry?.data || !info) return entry;
         return { ...entry, data: { ...entry.data, info: { ...info, result: { err: getPretendError(failure) } } } };
-    }, [entry, failure]);
+    }, [entry, pretended, signature, transactionWithMeta]);
 }
+
+const NO_ENTRIES: Cache.State<Details>['entries'] = {};
 
 export function useFetchTransactionStatus() {
     const dispatch = React.useContext(DispatchContext);

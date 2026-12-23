@@ -11,8 +11,13 @@ The route SHALL take the version, the cluster and the signature from its path, a
 
 #### Scenario: Page the card does not support
 
-- **WHEN** the transaction page shows a version 1 transaction, or a devnet, testnet or custom cluster
+- **WHEN** the transaction page shows a version 2 transaction, or a devnet, testnet or custom cluster
 - **THEN** the explanation card SHALL NOT render
+
+#### Scenario: Version 1 transaction
+
+- **WHEN** the transaction page shows a version 1 transaction on mainnet
+- **THEN** the explanation card SHALL render, and the route SHALL build the model input from that transaction
 
 ### Requirement: The model call SHALL start only on a click
 

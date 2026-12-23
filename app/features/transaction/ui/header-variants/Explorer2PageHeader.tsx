@@ -21,7 +21,7 @@ import { X2Icon } from './X2Icon';
  * explorer2 Pro's page top, as explorer2 draws it. From `xl` the transaction card stands in a 22rem column on the left;
  * the right column holds the head, one sheet parted by hairlines (the headline, the status with the receipt's buttons
  * and Inspect, then the signature, time and slot in tiles), the failure card when the transaction failed, the memo,
- * and the Fees and compute fold (`summary`). Below `xl` the whole top is one 40rem column, centred, the card leading it.
+ * and the Transaction details fold (`summary`). Below `xl` the whole top is one 40rem column, centred, the card leading it.
  * The programs and the Explain button, which explorer2 has not, close the head's first cell.
  */
 export function Explorer2PageHeader({
@@ -45,7 +45,7 @@ export function Explorer2PageHeader({
     card?: ReactNode;
     /** explorer2's failure card, for a transaction that failed. */
     failure?: ReactNode;
-    /** The Fees and compute fold, the last card of the top. */
+    /** The Transaction details fold, the last card of the top. */
     summary?: ReactNode;
 }) {
     const { signature, slot, blockTime, failed, memos } = facts;

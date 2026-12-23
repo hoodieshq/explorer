@@ -162,7 +162,7 @@ export function shortAddress(address: string): string {
 
 function recipientLine(recipient: Extract<ShownOutcome, { kind: 'sent' }>['recipient']): string | undefined {
     if (recipient?.kind === 'account') return `to ${shortAddress(recipient.address.toBase58())}`;
-    if (recipient?.kind === 'accounts') return `to ${recipient.count} accounts`;
+    if (recipient?.kind === 'accounts') return `to ${recipient.addresses.length} accounts`;
     return undefined;
 }
 

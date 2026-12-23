@@ -1,28 +1,66 @@
 import type { ProgramIdlNames } from '@entities/idl';
 import { findFailedProgramAddress, parseAnchorErrorLog, parseProgramLogs } from '@entities/program-logs';
 import { isComputeBudget, type NamedInstruction, type TransactionWithMeta } from '@entities/transaction-data';
+import { JITO_TIP_ACCOUNTS } from '@shared/lib/jito-tip-accounts';
 import { type ParsedInstruction, type PartiallyDecodedInstruction, PublicKey } from '@solana/web3.js';
 import { parseInstructionError, type SupportedTransactionError } from '@utils/program-err';
 import { BigNumber } from 'bignumber.js';
 
 import { toSafeUint } from '@/app/shared/lib/bigint-to-number';
 
+import { type BalanceChange, isNft, type TokenChange } from './balance-change';
+import { type Flows, getKnownAction, type KnownAction } from './known-actions';
 import { generateTokenBalanceRows } from './token-balance-rows';
 
-/** What the transaction did, told from the side of the first signer whose balances changed. */
+export type { BalanceChange } from './balance-change';
+export type { KnownAction } from './known-actions';
+
+/**
+ * What the transaction did, told from the side of the first signer whose balances changed. The kind comes from the
+ * balances alone. `action` is set when the Explorer can also name what was done, and then leads the title.
+ */
 export type OutcomeSummary =
     | { kind: 'failed'; cause: FailureCause; attempt: string | undefined }
-    | { kind: 'swapped'; paid: BalanceChange[]; received: BalanceChange[] }
-    | { kind: 'bought'; item: TokenChange; price: BalanceChange }
-    | { kind: 'sold'; item: TokenChange; price: BalanceChange }
-    | { kind: 'deposited'; paid: BalanceChange[] }
-    | { kind: 'sent'; paid: BalanceChange; sender: Recipient; recipient: Recipient | undefined }
-    | { kind: 'received'; received: BalanceChange[] }
-    | { kind: 'signed'; tokenHolders: PublicKey[] }
+    | (BalanceOutcome & { action?: KnownAction | undefined })
     | { kind: 'unknown' };
 
-/** One account, named, or how many there are. */
-export type Recipient = { kind: 'account'; address: PublicKey } | { kind: 'accounts'; count: number };
+type BalanceOutcome =
+    | { kind: 'swapped'; paid: BalanceChange[]; received: BalanceChange[] }
+    /**
+     * `source` lost the item the signer bought and `recipient` got the one the signer sold, as the balances show: a
+     * marketplace's escrow as readily as the other party. `via` is as a receipt's.
+     */
+    | {
+          kind: 'bought';
+          item: TokenChange;
+          price: BalanceChange;
+          source?: Recipient | undefined;
+          via?: InvokedProgram | undefined;
+      }
+    | {
+          kind: 'sold';
+          item: TokenChange;
+          price: BalanceChange;
+          recipient?: Recipient | undefined;
+          via?: InvokedProgram | undefined;
+      }
+    | { kind: 'deposited'; paid: BalanceChange[] }
+    | { kind: 'sent'; paid: BalanceChange; sender: Recipient; recipient: Recipient | undefined }
+    /**
+     * `source` lost what the signer got, one account or several, as the balances show; `via` is the one program the
+     * transaction called beyond the built-in ones, which paid it out.
+     */
+    | {
+          kind: 'received';
+          received: BalanceChange[];
+          source?: Recipient | undefined;
+          via?: InvokedProgram | undefined;
+      }
+    /** `tip` is what the signers paid Jito to land the transaction, in lamports. */
+    | { kind: 'signed'; tokenHolders: PublicKey[]; tip?: BigNumber | undefined };
+
+/** One account, or all of them when there are several. */
+export type Recipient = { kind: 'account'; address: PublicKey } | { kind: 'accounts'; addresses: PublicKey[] };
 
 export type FailureCause =
     | { kind: 'transaction-error'; name: string; account: ErrorAccount | undefined }
@@ -33,11 +71,6 @@ export type FailureCause =
 type FailedInstruction = { index: number; instruction: NamedInstruction | undefined };
 
 type ErrorAccount = { kind: 'address'; address: PublicKey } | { kind: 'index'; index: number };
-
-/** A balance change in lamports for SOL, in UI units for a token. */
-export type BalanceChange = { kind: 'sol'; delta: BigNumber } | TokenChange;
-
-type TokenChange = { kind: 'token'; mint: string; delta: BigNumber; decimals: number | undefined };
 
 /** A program the transaction called at the top level, in call order. */
 export type InvokedProgram = { programId: PublicKey; programName: string | undefined };
@@ -62,6 +95,15 @@ export function getOutcomeSummary({
     }
     if (!transactionWithMeta?.meta) return { kind: 'unknown' };
 
+    const outcome = getBalanceOutcome(transactionWithMeta, instructions);
+    const action = getKnownAction(transactionWithMeta, getFlows(outcome));
+    return action ? { ...outcome, action } : outcome;
+}
+
+function getBalanceOutcome(
+    transactionWithMeta: TransactionWithMeta,
+    instructions: readonly NamedInstruction[],
+): BalanceOutcome {
     const changes = getBalanceChanges(transactionWithMeta);
     const subject = changes.find(({ signer, sol, tokens }) => signer && (sol.length > 0 || tokens.length > 0));
     if (!subject) {
@@ -69,7 +111,12 @@ export function getOutcomeSummary({
         // those holders acted for the signer the balances cannot tell: a bot's vault and the pool it traded
         // with change alike. So the outcome names them all and picks no side.
         const tokenHolders = changes.filter(({ signer, tokens }) => !signer && tokens.length > 0);
-        return { kind: 'signed', tokenHolders: tokenHolders.map(({ address }) => address) };
+        const tip = getTips(transactionWithMeta).reduce((sum, { lamports }) => sum.plus(lamports), new BigNumber(0));
+        return {
+            kind: 'signed',
+            tip: tip.isZero() ? undefined : tip,
+            tokenHolders: tokenHolders.map(({ address }) => address),
+        };
     }
 
     const own = [...subject.sol, ...subject.tokens];
@@ -79,8 +126,15 @@ export function getOutcomeSummary({
     const [onlyReceived] = received;
 
     if (paid.length === 1 && received.length === 1 && onlyPaid && onlyReceived) {
-        if (isNft(onlyReceived) && !isNft(onlyPaid)) return { item: onlyReceived, kind: 'bought', price: onlyPaid };
-        if (isNft(onlyPaid) && !isNft(onlyReceived)) return { item: onlyPaid, kind: 'sold', price: onlyReceived };
+        const via = getOnlyProgram(transactionWithMeta, instructions);
+        if (isNft(onlyReceived) && !isNft(onlyPaid)) {
+            const source = getSource(changes, subject.address, [onlyReceived]);
+            return { item: onlyReceived, kind: 'bought', price: onlyPaid, source, via };
+        }
+        if (isNft(onlyPaid) && !isNft(onlyReceived)) {
+            const recipient = getRecipient(changes, subject.address, onlyPaid);
+            return { item: onlyPaid, kind: 'sold', price: onlyReceived, recipient, via };
+        }
     }
     // A pool hands a liquidity position over as an NFT: what was paid for it went into the pool, not to a seller.
     if (paid.length > 1 && received.length > 0 && received.every(isNft)) return { kind: 'deposited', paid };
@@ -94,7 +148,79 @@ export function getOutcomeSummary({
             sender: getSender(changes, subject.address, onlyPaid),
         };
     }
-    return { kind: 'received', received };
+    return {
+        kind: 'received',
+        received,
+        source: getSource(changes, subject.address, received),
+        via: getOnlyProgram(transactionWithMeta, instructions),
+    };
+}
+
+// Every other account that lost any of what the signer got.
+function getSource(changes: HolderChanges[], subject: PublicKey, received: BalanceChange[]): Recipient | undefined {
+    const sources = new Map<string, PublicKey>();
+    for (const { address, sol, tokens } of changes) {
+        if (address.equals(subject)) continue;
+        const lost = received.some(got =>
+            (got.kind === 'sol' ? sol : tokens.filter(({ mint }) => mint === got.mint)).some(({ delta }) =>
+                delta.lt(0),
+            ),
+        );
+        if (lost) sources.set(address.toBase58(), address);
+    }
+    const [only] = sources.values();
+    if (sources.size === 1 && only) return { address: only, kind: 'account' };
+    return sources.size > 1 ? { addresses: [...sources.values()], kind: 'accounts' } : undefined;
+}
+
+// The programs every transaction may call for its own upkeep or a plain transfer: none of them says through what the
+// signer was paid.
+const BUILT_IN_PROGRAMS = new Set([
+    '11111111111111111111111111111111',
+    'ComputeBudget111111111111111111111111111111',
+    'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+    'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb',
+    'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL',
+    'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr',
+    'Memo1UhkJRfHyvLMcVucJwxXeuD728EhFTEALrsfVVf',
+]);
+
+/** The one program called at the top level beyond the built-in ones; none when there are two, or none at all. */
+function getOnlyProgram(
+    { transaction }: TransactionWithMeta,
+    instructions: readonly NamedInstruction[],
+): InvokedProgram | undefined {
+    const programs = new Map<string, PublicKey>();
+    for (const { programId } of transaction.message.instructions) {
+        if (!BUILT_IN_PROGRAMS.has(programId.toBase58())) programs.set(programId.toBase58(), programId);
+    }
+    const [only] = programs.values();
+    if (programs.size !== 1 || !only) return undefined;
+    // Its name as the page's instructions have it, from its IDL where it publishes one.
+    const named = instructions.find(
+        ({ programId, programName }) => programId.equals(only) && programName !== undefined,
+    );
+    return { programId: only, programName: named?.programName };
+}
+
+/** What the signer gave and got, whatever the kind calls it. */
+export function getFlows(outcome: BalanceOutcome): Flows {
+    switch (outcome.kind) {
+        case 'swapped':
+            return { paid: outcome.paid, received: outcome.received };
+        case 'bought':
+            return { paid: [outcome.price], received: [outcome.item] };
+        case 'sold':
+            return { paid: [outcome.item], received: [outcome.price] };
+        case 'deposited':
+            return { paid: outcome.paid, received: [] };
+        case 'sent':
+            return { paid: [outcome.paid], received: [] };
+        case 'received':
+            return { paid: [], received: outcome.received };
+        case 'signed':
+            return { paid: [], received: [] };
+    }
 }
 
 type OutcomeClass = FailureCause['kind'] | Exclude<OutcomeSummary['kind'], 'failed'>;
@@ -153,6 +279,7 @@ function getAttempt(transactionWithMeta: TransactionWithMeta | undefined): strin
         if (!('parsed' in instruction) || typeof instruction.parsed !== 'object') return undefined;
         const type = String(instruction.parsed?.type);
         if (instruction.program === 'system' && (type === 'advanceNonce' || type.startsWith('createAccount'))) continue;
+        if (readTip(instruction)) continue;
         if (instruction.program === 'spl-token' && (type.startsWith('initializeAccount') || type === 'syncNative')) {
             continue;
         }
@@ -193,10 +320,6 @@ const ATTEMPTS = new Map([
     ['stake:deactivate', 'Unstake'],
     ['stake:withdraw', 'Withdrawal'],
 ]);
-
-function isNft(change: BalanceChange): change is TokenChange {
-    return change.kind === 'token' && change.decimals === 0 && change.delta.abs().eq(1);
-}
 
 function getFailureCause({
     err,
@@ -311,17 +434,19 @@ function getRecipient(changes: HolderChanges[], subject: PublicKey, paid: Balanc
 
     const [only] = recipients.values();
     if (recipients.size === 1 && only) return { address: only, kind: 'account' };
-    return recipients.size > 1 ? { count: recipients.size, kind: 'accounts' } : undefined;
+    return recipients.size > 1 ? { addresses: [...recipients.values()], kind: 'accounts' } : undefined;
 }
 
 // Every account that lost what the signer sent: the signer, and any other it was sent from alongside.
 function getSender(changes: HolderChanges[], subject: PublicKey, paid: BalanceChange): Recipient {
-    const senders = new Set([subject.toBase58()]);
+    const senders = new Map([[subject.toBase58(), subject]]);
     for (const { address, sol, tokens } of changes) {
         const losses = paid.kind === 'sol' ? sol : tokens.filter(({ mint }) => mint === paid.mint);
-        if (losses.some(({ delta }) => delta.lt(0))) senders.add(address.toBase58());
+        if (losses.some(({ delta }) => delta.lt(0))) senders.set(address.toBase58(), address);
     }
-    return senders.size === 1 ? { address: subject, kind: 'account' } : { count: senders.size, kind: 'accounts' };
+    return senders.size === 1
+        ? { address: subject, kind: 'account' }
+        : { addresses: [...senders.values()], kind: 'accounts' };
 }
 
 type Meta = NonNullable<TransactionWithMeta['meta']>;
@@ -332,7 +457,8 @@ const FEE_PAYER_INDEX = 0;
  * Lamport changes beyond the fee, with the rent of accounts the transaction created taken out: rent parks SOL
  * in an account the signer controls, so it is neither paid nor sent. explorer2 nets the rent of the signer's
  * own token accounts; this nets every created account that still exists afterwards, so a multisig proposal
- * or a new token account reads as no payment.
+ * or a new token account reads as no payment. A Jito tip is taken out too: it pays for landing the transaction,
+ * as the fee does, and is not a transfer to anyone.
  */
 function getSolDeltas(meta: Meta, transaction: TransactionWithMeta['transaction']): Map<number, BigNumber> {
     const { fee, postBalances, preBalances } = meta;
@@ -357,7 +483,37 @@ function getSolDeltas(meta: Meta, transaction: TransactionWithMeta['transaction'
         deltas.set(created, createdDelta.minus(parked));
         deltas.set(payer, payerDelta.plus(parked));
     }
+    for (const { source, destination, lamports } of getTips({ meta, transaction })) {
+        const from = indexOf(source);
+        const to = indexOf(destination);
+        deltas.set(from, (deltas.get(from) ?? new BigNumber(0)).plus(lamports));
+        deltas.set(to, (deltas.get(to) ?? new BigNumber(0)).minus(lamports));
+    }
     return deltas;
+}
+
+type Tip = { source: string; destination: string; lamports: number };
+
+function getTips({ meta, transaction }: Pick<TransactionWithMeta, 'meta' | 'transaction'>): Tip[] {
+    return getAllInstructions(meta, transaction).flatMap(instruction => readTip(instruction) ?? []);
+}
+
+function readTip(instruction: ParsedInstruction | PartiallyDecodedInstruction): Tip | undefined {
+    if (!('parsed' in instruction) || instruction.program !== 'system') return undefined;
+    const { type, info } = instruction.parsed ?? {};
+    const { source, destination, lamports } = info ?? {};
+    if (type !== 'transfer' || typeof source !== 'string' || typeof destination !== 'string') return undefined;
+    if (typeof lamports !== 'number' || !TIP_ACCOUNTS.has(destination)) return undefined;
+    return { destination, lamports, source };
+}
+
+const TIP_ACCOUNTS = new Set(JITO_TIP_ACCOUNTS);
+
+function getAllInstructions(meta: Meta | null | undefined, transaction: TransactionWithMeta['transaction']) {
+    return [
+        ...transaction.message.instructions,
+        ...(meta?.innerInstructions ?? []).flatMap(({ instructions }) => instructions),
+    ];
 }
 
 type CreatedAccount = { newAccount: string; source: string; rent: BigNumber };
@@ -367,11 +523,7 @@ const RENT_EXEMPT_LAMPORTS_PER_BYTE = 6960;
 const ACCOUNT_STORAGE_OVERHEAD = 128;
 
 function getCreatedAccounts(meta: Meta, transaction: TransactionWithMeta['transaction']): CreatedAccount[] {
-    const instructions = [
-        ...transaction.message.instructions,
-        ...(meta.innerInstructions ?? []).flatMap(({ instructions }) => instructions),
-    ];
-    return instructions.flatMap(instruction => {
+    return getAllInstructions(meta, transaction).flatMap(instruction => {
         const created = readCreateAccount(instruction);
         if (!created) return [];
         // A System account made from the payer's own address and a seed answers to the payer alone, so all the SOL

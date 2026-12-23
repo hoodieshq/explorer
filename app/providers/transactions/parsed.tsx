@@ -95,12 +95,12 @@ export function useTransactionDetails(
     const entry = useCacheEntry(context.entries, signature);
     // REVIEW(HOO-1701): a sample success shown as its failure.
     const pretended = useAtomValue(pretendFailureAtom);
-    const failure = pretended === signature ? getPretendFailure(signature) : undefined;
     return React.useMemo(() => {
         const transactionWithMeta = entry?.data?.transactionWithMeta;
+        const failure = pretended === signature ? getPretendFailure(signature, transactionWithMeta) : undefined;
         if (!failure || !entry?.data || !transactionWithMeta) return entry;
         return { ...entry, data: { ...entry.data, transactionWithMeta: pretendFailed(transactionWithMeta, failure) } };
-    }, [entry, failure]);
+    }, [entry, pretended, signature]);
 }
 
 export type TransactionDetailsCache = {

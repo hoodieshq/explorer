@@ -23,9 +23,50 @@ const PRETEND_FAILURES = new Map<string, PretendFailure>([
     ],
 ]);
 
-export function getPretendFailure(signature: string | undefined): PretendFailure | undefined {
-    return signature === undefined ? undefined : PRETEND_FAILURES.get(signature);
+/**
+ * How a transaction would fail: a sample by the failure written for it, any other that landed at the last instruction it
+ * is about, with the error a program's own codes start at. None for one that failed on chain or is not loaded yet.
+ */
+export function getPretendFailure(
+    signature: string | undefined,
+    transaction: TransactionWithMeta | null | undefined,
+): PretendFailure | undefined {
+    if (signature === undefined) return undefined;
+    const written = PRETEND_FAILURES.get(signature);
+    if (written) return written;
+    if (!transaction?.meta || transaction.meta.err) return undefined;
+    const programs = transaction.transaction.message.instructions.map(({ programId }) => programId.toBase58());
+    // A swap ends by closing its token account, so a program of its own comes before the native ones.
+    const own = programs.findLastIndex(program => !SETUP_PROGRAMS.has(program) && !NATIVE_PROGRAMS.has(program));
+    const lastMain = own === -1 ? programs.findLastIndex(program => !SETUP_PROGRAMS.has(program)) : own;
+    const index = lastMain === -1 ? programs.length - 1 : lastMain;
+    const program = programs.at(index);
+    if (program === undefined) return undefined;
+    return {
+        code: NATIVE_PROGRAMS.has(program) ? NATIVE_CODE : FIRST_CUSTOM_CODE,
+        consumed: 5_000,
+        index,
+        log: 'Program log: Error: the instruction was refused',
+    };
 }
+
+// Anchor numbers a program's own errors from here; the System and token programs' 1 is too small a balance.
+const FIRST_CUSTOM_CODE = 6000;
+const NATIVE_CODE = 1;
+
+const NATIVE_PROGRAMS = new Set([
+    '11111111111111111111111111111111',
+    'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+    'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb',
+    'Stake11111111111111111111111111111111111111',
+]);
+
+const SETUP_PROGRAMS = new Set([
+    'ComputeBudget111111111111111111111111111111',
+    'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL',
+    'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr',
+    'Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo',
+]);
 
 export function getPretendError({ index, code }: PretendFailure): TransactionError {
     return { InstructionError: [index, { Custom: code }] };
@@ -62,8 +103,8 @@ export function pretendFailed(transaction: TransactionWithMeta, failure: Pretend
 /**
  * The logs up to the failing instruction, then its own: its invocation, the program's error, what it consumed and
  * its failure. Each top-level instruction opens with an `invoke [1]` line. What the instructions from the failing one
- * on consumed comes back, less what the failing one still spends; a sample's are flat calls, so each consumed line
- * among them is one of theirs.
+ * on consumed comes back, less what the failing one still spends. A call inside an instruction counts in the
+ * instruction's own line, so only the lines of the top-level ones are summed.
  */
 function cutLogs(logs: string[], { index, code, log, consumed }: PretendFailure): { logs: string[]; unspent: number } {
     const starts = logs.flatMap((line, at) => (line.endsWith(INVOKE) ? [at] : []));
@@ -71,21 +112,39 @@ function cutLogs(logs: string[], { index, code, log, consumed }: PretendFailure)
     if (start === undefined) return { logs, unspent: 0 };
     const invoke = logs.at(start) ?? '';
     const program = invoke.slice('Program '.length, -INVOKE.length);
-    const spent = logs.slice(start).reduce((sum, line) => sum + (readConsumed(line)?.used ?? 0), 0);
-    const left = readConsumed(logs.at(start + 1) ?? '')?.of ?? 200_000;
+    const consumedLines = readTopLevelConsumed(logs.slice(start));
+    const spent = consumedLines.reduce((sum, { used }) => sum + used, 0);
+    const left = consumedLines.at(0)?.of ?? 200_000;
+    // No more than the instruction spent when it landed, so the compute never grows by failing.
+    const used = Math.min(consumed, consumedLines.at(0)?.used ?? consumed);
     return {
         logs: [
             ...logs.slice(0, start),
             invoke,
             log,
-            `Program ${program} consumed ${consumed} of ${left} compute units`,
+            `Program ${program} consumed ${used} of ${left} compute units`,
             `Program ${program} failed: custom program error: 0x${code.toString(16)}`,
         ],
-        unspent: spent - consumed,
+        unspent: Math.max(0, spent - used),
     };
 }
 
 const INVOKE = ' invoke [1]';
+
+/** What each top-level instruction consumed, told by how deep the calls stand when the line is written. */
+function readTopLevelConsumed(logs: string[]): { used: number; of: number }[] {
+    let depth = 0;
+    const lines: { used: number; of: number }[] = [];
+    for (const line of logs) {
+        if (!line.startsWith('Program ') || line.startsWith('Program log:') || line.startsWith('Program data:'))
+            continue;
+        const consumed = readConsumed(line);
+        if (line.includes(' invoke [')) depth++;
+        else if (line.endsWith(' success') || line.includes(' failed')) depth--;
+        else if (consumed && depth === 1) lines.push(consumed);
+    }
+    return lines;
+}
 
 // "Program <id> consumed <used> of <of> compute units".
 function readConsumed(line: string): { used: number; of: number } | undefined {

@@ -52,11 +52,7 @@ export function Navbar({ children }: INavbarProps) {
                 )}
             >
                 {/* The margin plus the row gap keeps the search at least 20px (sm), 32px (md) or 64px (lg) from the logo. */}
-                <div className="flex min-w-0 shrink-0 items-center gap-2 sm:mr-3 md:mr-6 lg:mr-12">
-                    <BrandLockup />
-                    {/* REVIEW(HOO-1701): where a design study shows its layout's number; remove before the external PR. */}
-                    <span id="design-study-slot" className="contents" />
-                </div>
+                <BrandLockup className="sm:mr-3 md:mr-6 lg:mr-12" />
 
                 <div className="contents lg:flex lg:min-w-0 lg:items-center lg:gap-2">
                     <NavSearch

@@ -74,7 +74,7 @@ export function FailureCost({
     const stopped =
         cause.kind === 'transaction-error'
             ? undefined
-            : `${cause.instruction?.programName ?? shortAddress(cause.instruction?.programId.toBase58() ?? '')} stopped at instruction ${cause.index + 1} of ${Math.max(instructionCount, cause.index + 1)}.`;
+            : `${cause.instruction?.programName ?? shortAddress(cause.instruction?.programId.toBase58() ?? '')} stopped at instruction ${cause.index + 1} of ${Math.max(instructionCount, cause.index + 1)}`;
     return (
         <>
             {fee !== undefined && (
@@ -82,8 +82,9 @@ export function FailureCost({
                     Fee charged: <span className="tabular-nums">{lamportsToSolString(fee)} SOL</span>.{' '}
                 </>
             )}
-            Nothing else moved.
-            {stopped && ` ${stopped}`}
+            {/* The line ends without a period, as a title does: one stands only between its sentences. */}
+            Nothing else moved
+            {stopped && `. ${stopped}`}
         </>
     );
 }

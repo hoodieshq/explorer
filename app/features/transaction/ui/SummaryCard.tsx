@@ -45,7 +45,7 @@ import { getEpochForSlot } from '@/app/utils/epoch-schedule';
 
 import {
     getFactsInHeader,
-    hasExplainInHead,
+    hasConfirmationInFees,
     isExplorer2Pro,
     isExplorer2Story,
     useHeaderVariant,
@@ -65,9 +65,9 @@ export function SummaryCard({ signature, autoRefresh }: SignatureProps & WithAut
     const inspectPath = useClusterPath({ pathname: `/tx/${signature}/inspect` });
     // REVIEW(HOO-1701): the header layout decides which rows the header already states.
     const headerVariant = useHeaderVariant();
-    // REVIEW(HOO-1701): 13.18 says how settled it is here rather than after its status.
+    // REVIEW(HOO-1701): 13.16 and 13.18 say how settled it is here rather than after their status.
     const topStudy = useTopStudy();
-    const confirmationInTable = hasExplainInHead(headerVariant, topStudy);
+    const confirmationInTable = hasConfirmationInFees(headerVariant, topStudy);
     const receiptPath = useClusterPath({
         additionalParams: new URLSearchParams({ view: 'receipt' }),
         pathname: `/tx/${signature}`,
@@ -341,7 +341,7 @@ export function SummaryCard({ signature, autoRefresh }: SignatureProps & WithAut
     // fees, the compute, then the message's blockhash, version and size. The table itself stays the Summary's. The
     // header has the receipt's buttons and Inspect; the raw download stays on the inspector page. The header states the rest; the fee payer
     // stays in the Accounts card.
-    // REVIEW(HOO-1701): explorer2 page sets the card as explorer2's Fees and compute fold, its lines as explorer2 has
+    // REVIEW(HOO-1701): explorer2 page sets the card as explorer2's Transaction details fold, its lines as explorer2 has
     // them: the fees in SOL, the compute, then the message's blockhash, version and size.
     if (headerVariant === 'explorer2-page') {
         const lines: (FeesLine | false | '' | undefined)[] = [
@@ -444,7 +444,7 @@ export function SummaryCard({ signature, autoRefresh }: SignatureProps & WithAut
             return (
                 <CollapsibleSection
                     id="summary"
-                    title="Fees and compute"
+                    title="Transaction details"
                     className={baseCardVariants({ marginBottom: 'none', ui: 'dashkit' })}
                 >
                     <KeyValueRows rows={proRows} />
@@ -452,7 +452,7 @@ export function SummaryCard({ signature, autoRefresh }: SignatureProps & WithAut
             );
         }
         return (
-            <OverviewCard id="summary" title="Fees and compute">
+            <OverviewCard id="summary" title="Transaction details">
                 <KeyValueRows rows={proRows} />
             </OverviewCard>
         );
@@ -530,5 +530,5 @@ function transactionSizeLimit(version: TransactionVersion | undefined): number {
     return version === 1 ? V1_TRANSACTION_SIZE_LIMIT : PACKET_DATA_SIZE;
 }
 
-// REVIEW(HOO-1701): explorer2's figures in its Fees and compute fold, in Geist Mono (the explorer2 page's --x2-mono).
+// REVIEW(HOO-1701): explorer2's figures in its Transaction details fold, in Geist Mono (the explorer2 page's --x2-mono).
 const MONO = '[font-family:var(--x2-mono)] text-sm leading-5 tabular-nums';

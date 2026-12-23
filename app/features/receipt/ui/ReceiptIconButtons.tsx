@@ -30,8 +30,8 @@ export function ReceiptIconButtons({
     download = true,
 }: {
     signature: string;
-    // REVIEW(HOO-1701): `ghost` for the explorer2 page layout.
-    variant?: 'outline' | 'ghost';
+    // REVIEW(HOO-1701): `ghost` for the explorer2 page layout; `ink` on layout 8's bright head.
+    variant?: 'outline' | 'ghost' | 'ink' | 'rim-outline';
     // REVIEW(HOO-1701): layout 8 names each button beside its icon; `md` from `md` only, an icon alone on a phone (13.18).
     labelled?: boolean | 'md';
     // REVIEW(HOO-1701): layout 10 downloads the transaction's raw data instead, so it leaves out the receipt's download.
@@ -60,7 +60,7 @@ function Buttons({
 }: {
     receipt: FormattedReceipt;
     signature: string;
-    variant: 'outline' | 'ghost';
+    variant: 'outline' | 'ghost' | 'ink' | 'rim-outline';
     labelled: boolean | 'md';
     download: boolean;
 }) {

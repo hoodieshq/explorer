@@ -43,6 +43,25 @@ const buttonVariants = cva([], {
         { class: 'border-0 bg-accent text-gray-900 hover:bg-accent/90', ui: 'tw', variant: 'accent' },
         // REVIEW(HOO-1701): the accent's shape in Solana's brand purple, for a layout study's Explain; remove with the study.
         { class: 'border-0 bg-[#9945ff] text-white hover:bg-[#9945ff]/90', ui: 'tw', variant: 'violet' },
+        // REVIEW(HOO-1701): for a layout study's head on Solana's bright green or red: the brand purple a shade darker,
+        // with a rim a lighter shade of it (its white words hold 5.4:1 on it, so the button needs no ring to read against
+        // the fill); and `ink`, the fill's dark ink on a faint shade of it.
+        {
+            class: 'border border-solid border-[#9d5af0] bg-[#8a3aeb] text-white hover:bg-[#8a3aeb]/90',
+            ui: 'tw',
+            variant: 'violet-ring',
+        },
+        {
+            class: 'border-0 bg-[rgb(12_16_14/0.1)] text-[#0c100e] hover:bg-[rgb(12_16_14/0.18)] hover:text-[#0c100e]',
+            ui: 'tw',
+            variant: 'ink',
+        },
+        // REVIEW(HOO-1701): `outline` with its rim in the tone of a layout study's rimmed head, which sets `--head-rim`.
+        {
+            class: 'border border-solid border-[color:var(--head-rim)] bg-transparent text-white hover:bg-neutral-600/10 hover:text-white',
+            ui: 'tw',
+            variant: 'rim-outline',
+        },
         {
             class: 'border border-outer-space-800 bg-outer-space-900 text-neutral-200 rounded-sm leading-none tracking-[-0.44px]',
             ui: 'tw',
@@ -193,6 +212,7 @@ const buttonVariants = cva([], {
             default: '',
             destructive: '',
             ghost: '',
+            ink: '',
             link: '',
             outline: '',
             'outline-danger': '',
@@ -200,8 +220,10 @@ const buttonVariants = cva([], {
             'outline-warning': '',
             primary: '',
             quiet: '',
+            'rim-outline': '',
             secondary: '',
             violet: '',
+            'violet-ring': '',
             warning: '',
             white: '',
         },

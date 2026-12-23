@@ -1,41 +1,45 @@
 'use client';
 
-// REVIEW(HOO-1701): the pill after the logo that steps through the layouts still compared; remove with them before the
-// external PR.
-import { useTransactionStatus } from '@providers/transactions';
+// REVIEW(HOO-1701): the design menu's pill names and steps through the sample transactions; remove before the external PR.
+import { useTransactionDetails, useTransactionStatus } from '@providers/transactions';
 import { getPretendFailure, pretendFailureAtom } from '@providers/transactions/pretend-failure';
 import type { TransactionSignature } from '@solana/web3.js';
 import { useBuildClusterPath } from '@utils/url';
 import { cva } from 'class-variance-authority';
-import { useAtom, useSetAtom } from 'jotai';
+import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { ChevronLeft, ChevronRight } from 'react-feather';
 
-import { headerVariantAtom, LAYOUTS, STUDY_STOPS, topStudyAtom } from '../../model/header-variant';
+import { headerVariantAtom, LAYOUTS, topStudyAtom } from '../../model/header-variant';
+import { SAMPLE_TRANSACTIONS } from '../../model/sample-transactions';
+
+/** The type of the transaction shown, by its number and name. */
+export function StudyName({ signature }: { signature: TransactionSignature }) {
+    const at = SAMPLE_TRANSACTIONS.findIndex(sample => sample.signature === signature);
+    return (
+        <span className="max-w-60 truncate text-sm tabular-nums text-white">
+            {at === -1 ? '–' : at + 1} {(at === -1 ? undefined : SAMPLE_TRANSACTIONS.at(at)?.name) ?? 'Other'}
+        </span>
+    );
+}
 
 /**
- * The layout's number after the logo, with buttons to step back and on through the layouts still
- * compared, and a dot that shows the transaction as a success or a failure. The arrow keys step too, and Space turns
- * the dot. On a layout set aside it shows that one's number, and a step goes to the first or the last compared.
+ * A dot that shows the transaction as a success or a failure. The arrow keys step through the sample transactions, and Space turns the dot. On a transaction outside the
+ * samples a step goes to the first or the last of them.
  */
 export function StudyCarousel({ signature }: { signature: TransactionSignature }) {
-    const [variant, setVariant] = useAtom(headerVariantAtom);
-    const [study, setStudy] = useAtom(topStudyAtom);
-    const isCurrent = (layout: (typeof LAYOUTS)[number]) =>
-        layout.variant === variant && (layout.study ?? study) === study;
-    const at = STUDY_STOPS.findIndex(isCurrent);
+    const variant = useAtomValue(headerVariantAtom);
+    const study = useAtomValue(topStudyAtom);
+    const router = useRouter();
+    const buildPath = useBuildClusterPath();
+    const at = SAMPLE_TRANSACTIONS.findIndex(sample => sample.signature === signature);
     const step = useCallback(
         (by: number) => {
-            // From a layout set aside, on goes to the first compared and back to the last.
-            const next = at === -1 ? (by > 0 ? 0 : -1) : (at + by) % STUDY_STOPS.length;
-            const stop = STUDY_STOPS.at(next);
-            if (!stop) return;
-            setVariant(stop.variant);
-            if (stop.study !== undefined) setStudy(stop.study);
+            const next = at === -1 ? (by > 0 ? 0 : -1) : (at + by) % SAMPLE_TRANSACTIONS.length;
+            const stop = SAMPLE_TRANSACTIONS.at(next);
+            if (stop) router.push(buildPath(`/tx/${stop.signature}`), { scroll: false });
         },
-        [at, setStudy, setVariant],
+        [at, buildPath, router],
     );
     const info = useTransactionStatus(signature)?.data?.info;
     const failed = Boolean(info?.result.err);
@@ -43,41 +47,29 @@ export function StudyCarousel({ signature }: { signature: TransactionSignature }
     useStudyKeys(step);
     useSpace(flip);
 
-    const [slot, setSlot] = useState<HTMLElement>();
-    useEffect(() => setSlot(document.getElementById(STUDY_SLOT_ID) ?? undefined), []);
-    // Layout 13's layouts set aside share its variant, so the first match of the variant alone stands in for one.
-    const current = LAYOUTS.find(isCurrent) ?? LAYOUTS.find(layout => layout.variant === variant);
-    useLayoutInUrl({ failed: info ? failed : undefined, number: current?.number, signature });
-    if (!slot || !current) return undefined;
-    return createPortal(
-        <span className="flex items-center gap-0.5 rounded-full border border-solid border-outer-space-700 px-1 text-sm leading-6 text-white">
-            <button type="button" onClick={() => step(-1)} aria-label="Previous layout" className={STEP_BUTTON}>
-                <ChevronLeft size={14} aria-hidden />
-            </button>
-            <span className="tabular-nums">{current.number}</span>
-            <button type="button" onClick={() => step(1)} aria-label="Next layout" className={STEP_BUTTON}>
-                <ChevronRight size={14} aria-hidden />
-            </button>
-            <button
-                type="button"
-                onClick={flip}
-                aria-label={failed ? 'Show as a success' : 'Show as a failure'}
-                title={failed ? 'Failed: show as a success' : 'Success: show as a failure'}
-                className={STEP_BUTTON}
-            >
-                <span className={dotVariants({ failed })} />
-            </button>
-        </span>,
-        slot,
+    // Layout 13's layouts share its variant, so the first match of the variant alone stands in for one not listed.
+    const layout =
+        LAYOUTS.find(entry => entry.variant === variant && (entry.study ?? study) === study) ??
+        LAYOUTS.find(entry => entry.variant === variant);
+    useLayoutInUrl({ failed: info ? failed : undefined, number: layout?.number, signature });
+    return (
+        <button
+            type="button"
+            onClick={flip}
+            disabled={!flip}
+            aria-label={failed ? 'Show as a success' : 'Show as a failure'}
+            title={!flip ? 'Failed on chain' : failed ? 'Failed: show as a success' : 'Success: show as a failure'}
+            className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center border-0 bg-transparent p-0"
+        >
+            <span className={dotVariants({ failed })} />
+        </button>
     );
 }
-
-const STUDY_SLOT_ID = 'design-study-slot';
 
 /**
  * A link names the layout and the state it shows, as `?layout=7&state=fail`: opened, it shows them; then every step,
  * pick in the design menu or turn of the dot writes them back, so the address can be passed on as it is. `fail` shows
- * the sample success as its failure (see `pretend-failure`); on any other transaction the state follows the data.
+ * a success as its failure (see `pretend-failure`); on one that failed on chain the state follows the data.
  */
 function useLayoutInUrl({
     signature,
@@ -101,7 +93,7 @@ function useLayoutInUrl({
             if (layout.study !== undefined) setStudy(layout.study);
         }
         const state = params.get(STATE_PARAM);
-        if (state && getPretendFailure(signature)) setPretended(state === 'fail' ? signature : undefined);
+        if (state) setPretended(state === 'fail' ? signature : undefined);
         setIsRead(true);
     }, [setPretended, setStudy, setVariant, signature]);
 
@@ -111,39 +103,34 @@ function useLayoutInUrl({
         url.searchParams.set(LAYOUT_PARAM, String(number));
         if (failed !== undefined) url.searchParams.set(STATE_PARAM, failed ? 'fail' : 'success');
         if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
-    }, [failed, isRead, number]);
+    }, [failed, isRead, number, signature]);
 }
 
 const LAYOUT_PARAM = 'layout';
 const STATE_PARAM = 'state';
-const STEP_BUTTON =
-    'flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-outer-space-300 hover:text-white';
 // The status's own colours: the success green, the failure red.
 const dotVariants = cva('h-2.5 w-2.5 rounded-full', {
     variants: { failed: { false: 'bg-[#1dd79b]', true: 'bg-red-400' } },
 });
 
 /**
- * Shows the sample success as the failure it could have been and back, in the data the whole page reads (see
- * `pretend-failure`). On any other transaction it opens that sample.
+ * Shows a transaction that landed as the failure it could have been and back, in the data the whole page reads (see
+ * `pretend-failure`). None for one that failed on chain, or whose details are still loading.
  */
-function useFlip(signature: TransactionSignature): () => void {
-    const setPretended = useSetAtom(pretendFailureAtom);
-    const router = useRouter();
-    const buildPath = useBuildClusterPath();
-    return useCallback(() => {
-        if (getPretendFailure(signature)) setPretended(value => (value === signature ? undefined : signature));
-        else router.push(buildPath(`/tx/${SAMPLE}`));
-    }, [buildPath, router, setPretended, signature]);
+function useFlip(signature: TransactionSignature): (() => void) | undefined {
+    const [pretended, setPretended] = useAtom(pretendFailureAtom);
+    const transactionWithMeta = useTransactionDetails(signature)?.data?.transactionWithMeta;
+    const canFlip = pretended === signature || getPretendFailure(signature, transactionWithMeta) !== undefined;
+    const flip = useCallback(
+        () => setPretended(value => (value === signature ? undefined : signature)),
+        [setPretended, signature],
+    );
+    return canFlip ? flip : undefined;
 }
 
-// The demo answers' payout with a memo, which `pretend-failure` can fail.
-const SAMPLE = '4zEvY79dYfsknCKNePDT8bPHi5Q2mRfV6euuF7Nt48tCP2ooxiJR46mCqhbgWxr2Dj1mDkLvhMiu5bKd4KcNCrQ6';
-
-/** The arrow keys step through the layouts, unless one is typing. */
-function useStudyKeys(step: ((by: number) => void) | undefined) {
+/** The arrow keys step through the sample transactions, unless one is typing. */
+function useStudyKeys(step: (by: number) => void) {
     useEffect(() => {
-        if (!step) return;
         const onKey = (event: KeyboardEvent) => {
             if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
             if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
@@ -173,6 +160,9 @@ function useSpace(flip: (() => void) | undefined) {
 
 const CONTROL = 'a, button, summary, [role="button"], [role="tab"], [role="switch"], [role="menuitem"]';
 
+// An empty field has no text to move through or space out, and the page opens with the empty search in focus, so the keys
+// work from one.
 function isEditable(target: EventTarget | null): boolean {
+    if (target instanceof HTMLInputElement && target.value === '') return false;
     return target instanceof HTMLElement && Boolean(target.closest('input, select, textarea, [contenteditable]'));
 }

@@ -72,16 +72,19 @@ export function ProgramsAndMemo({
     memos,
     frame,
     look = 'summary',
+    explain = 'beside',
 }: Pick<Props, 'programs' | 'action'> & {
     memos: string[];
     frame: 'sheet' | 'box' | 'bare' | 'block';
     look?: 'summary' | 'pro' | 'x2';
+    /** REVIEW(HOO-1701): `under` sets Explain under the programs on a phone, beside them from `md` (layout 1). */
+    explain?: 'beside' | 'under';
 }) {
     // `bare` sits inside a cell that already has its padding, with no line above it.
     const padding = frame === 'bare' ? '' : sectionPaddingVariants({ look });
     const sections = (
         <>
-            <div className={`${DISCLOSURE_SECTION} ${padding}`}>
+            <div className={cn(disclosureVariants({ explain }), padding)}>
                 {/* Labelled as the memo under it is, so the two sections read alike and stand as tall. */}
                 {programs.length > 0 && (
                     <div data-programs className="col-start-1 row-start-1 flex min-w-0 flex-col gap-1">
@@ -137,7 +140,6 @@ const SECTION_LINE = 'border-0 border-t border-solid border-outer-space-850';
 // for this grid. The padding comes with the look, as the memo section's.
 const DISCLOSURE_SECTION = [
     'grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-4 empty:hidden',
-    '[&_[data-explain-toggle]]:col-start-2 [&_[data-explain-toggle]]:row-start-1 [&_[data-explain-toggle]]:mt-1.5',
     '[&_[data-explain-body]]:col-start-1 [&_[data-explain-body]]:row-start-1',
     // REVIEW(HOO-1701): the line of pixels stands in the middle of the row, level with Explain, not at its top.
     '[&_[data-explain-loading]]:self-center',
@@ -147,6 +149,18 @@ const DISCLOSURE_SECTION = [
     '[&:has([data-explain-loading])>[data-programs]]:invisible',
     '[&_[data-explain-note]]:col-span-full',
 ].join(' ');
+const disclosureVariants = cva(DISCLOSURE_SECTION, {
+    variants: {
+        explain: {
+            beside: '[&_[data-explain-toggle]]:col-start-2 [&_[data-explain-toggle]]:row-start-1 [&_[data-explain-toggle]]:mt-1.5',
+            // On a phone Explain starts a row of its own under the programs, at its left edge.
+            under: [
+                '[&_[data-explain-toggle]]:col-start-1 [&_[data-explain-toggle]]:row-start-2 [&_[data-explain-toggle]]:justify-self-start',
+                'md:[&_[data-explain-toggle]]:col-start-2 md:[&_[data-explain-toggle]]:row-start-1 md:[&_[data-explain-toggle]]:mt-1.5',
+            ].join(' '),
+        },
+    },
+});
 
 /**
  * explorer2's head without its card: one framed sheet, rounded as the page's cards. The main cell holds the headline
@@ -216,7 +230,7 @@ export function Explorer2SplitHeader({ outcome, programs, facts, action }: Props
  * action, its answer opening under it. The parameters stand in a column on the right from `lg`, under the rest on a
  * narrower window: a card of the signature, time, slot, and who signed it beside to whom. Inspect, the raw data and
  * the receipt follow Explain it. A failure says why where the programs would stand, and Explain it answers it in the
- * hero too. The memo follows the hero as a card of its own. The fee goes to Fees and compute, as in layout 8.
+ * hero too. The memo follows the hero as a card of its own. The fee goes to Transaction details, as in layout 8.
  */
 export function Explorer2BlocksHeader({
     outcome,
@@ -227,6 +241,7 @@ export function Explorer2BlocksHeader({
     inspect,
     settled,
     failure,
+    notes,
     id,
 }: Props & {
     /** Inspect, beside Explain it. */
@@ -234,6 +249,8 @@ export function Explorer2BlocksHeader({
     /** How settled the transaction is, after the status: "finalized", or how many confirmations it has. */
     settled: string;
     failure?: ReactNode;
+    /** What the program says it did and what to beware of, under the line under the title. */
+    notes?: ReactNode;
     /** The Summary tab's anchor. */
     id?: string | undefined;
 }) {
@@ -260,6 +277,7 @@ export function Explorer2BlocksHeader({
                         </h1>
                         {/* The failure's block explains a failure; the line under the title stays for the rest. */}
                         {!failure && <OutcomeDetail outcome={outcome} />}
+                        {notes}
                     </div>
                     {/* A failure says why where the programs would stand. */}
                     {failure ?? (programs.length > 0 && <ProgramList programs={programs} />)}
@@ -338,6 +356,7 @@ export function Explorer2ProHeader({
     headlineInCard = false,
     statusInCard = headlineInCard,
     head = true,
+    headCell = true,
     id,
 }: Props & {
     /** How settled the transaction is, after the status: "finalized", or how many confirmations it has. */
@@ -359,6 +378,11 @@ export function Explorer2ProHeader({
     statusInCard?: boolean;
     /** REVIEW(HOO-1701): layout 12 sets the head in the page's rail (`RailFacts`), so only the memo and the blocks stay. */
     head?: boolean;
+    /**
+     * REVIEW(HOO-1701): layout 2. The card in the page's rail says what happened, from whom to whom and how it ended,
+     * and the buttons stand under it, so the head keeps only the signature, the time and the slot.
+     */
+    headCell?: boolean;
     /** The Summary tab's anchor, in layouts 8 and 9. */
     id?: string | undefined;
 }) {
@@ -371,16 +395,25 @@ export function Explorer2ProHeader({
             memos={[]}
             frame={programsBlock ? (failure ? 'sheet' : 'block') : 'bare'}
             look="pro"
+            explain={story ? 'under' : 'beside'}
         />
     );
     return (
-        <header id={id} className={proLayoutVariants({ card: story ? 'story' : card !== undefined ? 'side' : 'none' })}>
+        <header
+            id={id}
+            className={proLayoutVariants({
+                card: story ? 'story' : card !== undefined ? 'side' : 'none',
+                top: headCell ? 'page' : 'rail',
+            })}
+        >
             {card && <div className={cardColumnVariants({ story })}>{card}</div>}
             {/* The story layout's grid places the head and the blocks under it itself. */}
             <div className={story ? 'contents' : 'flex min-w-0 flex-col gap-6'}>
                 {story ? (
                     // Layout 8's third: the facts' panel holds the facts alone, and the buttons stand under it.
-                    <div className="flex min-w-0 flex-col gap-4">
+                    // Stacked, the buttons stand 24px from the card and the panel, as the blocks stand apart; from `md`
+                    // they keep 16px under the panel.
+                    <div className="flex min-w-0 flex-col gap-6 md:gap-4">
                         <h1 className="sr-only">
                             <OutcomeHeadline outcome={outcome} />
                         </h1>
@@ -394,70 +427,111 @@ export function Explorer2ProHeader({
                             </ProTile>
                             <ProTile label="Slot">{slot === undefined ? '—' : <Slot slot={slot} link />}</ProTile>
                         </Card>
-                        <div className="flex flex-wrap items-center gap-2">{actions}</div>
+                        {/* On a phone the buttons follow the card, over the panel, centred; from `md` they meet the card's
+                            foot, from the left. */}
+                        <div className="-order-1 flex flex-wrap items-center justify-center gap-2 md:order-none md:justify-start">
+                            {actions}
+                        </div>
                     </div>
                 ) : !head ? undefined : (
                     // The Summary card's frame and fill.
                     <Card ui="dashkit" marginBottom="none">
-                        <div className="flex flex-col gap-3 px-4 py-5 md:p-6">
-                            <div className="flex min-w-0 flex-col gap-1.5">
-                                {/* explorer2's title: 28px on a phone, 40px from `md`, in medium weight. */}
-                                <h1 className="m-0 text-[1.75rem] font-medium leading-8 text-white md:text-[2.5rem] md:leading-[3rem]">
-                                    {/* As every compared layout sets it (layout 7): a transfer's title keeps what was
+                        {!headCell && (
+                            <h1 className="sr-only">
+                                <OutcomeHeadline outcome={outcome} />
+                            </h1>
+                        )}
+                        {headCell && (
+                            <div className="flex flex-col gap-3 px-4 py-5 md:p-6">
+                                <div className="flex min-w-0 flex-col gap-1.5">
+                                    {/* explorer2's title: 28px on a phone, 40px from `md`, in medium weight. */}
+                                    <h1 className="m-0 text-[1.75rem] font-medium leading-8 text-white md:text-[2.5rem] md:leading-[3rem]">
+                                        {/* As every compared layout sets it (layout 7): a transfer's title keeps what was
                                         sent, and whom from and to follow in the line under it; a failure's reason is
                                         the title, after the failure card's mark, and what it cost the line under it. */}
-                                    {outcome.kind === 'failed' && !failure ? (
-                                        <>
-                                            <span className="mr-3 inline-flex align-[-0.1em] text-red-400 [&>svg]:h-[0.9em] [&>svg]:w-[0.9em]">
-                                                <X2Icon name="failed-22" size={22} label="Failed" />
-                                            </span>
-                                            <FailureSentence cause={outcome.cause} />
-                                        </>
-                                    ) : (
-                                        <OutcomeHeadline outcome={outcome} parties="apart" />
-                                    )}
-                                </h1>
-                                {/* The block under the memo explains a failure; the line under the title stays for the rest. */}
-                                {outcome.kind === 'sent' ? (
-                                    <p className="m-0 text-lg text-outer-space-300">
-                                        <SentParties outcome={outcome} />
-                                    </p>
-                                ) : outcome.kind === 'failed' ? (
-                                    !failure && (
+                                        {outcome.kind === 'failed' && !failure ? (
+                                            <>
+                                                <span className="mr-3 inline-flex align-[-0.1em] text-red-400 [&>svg]:h-[0.9em] [&>svg]:w-[0.9em]">
+                                                    <X2Icon name="failed-22" size={22} label="Failed" />
+                                                </span>
+                                                <FailureSentence cause={outcome.cause} />
+                                            </>
+                                        ) : (
+                                            <OutcomeHeadline outcome={outcome} parties="apart" />
+                                        )}
+                                    </h1>
+                                    {/* The block under the memo explains a failure; the line under the title stays for the rest. */}
+                                    {outcome.kind === 'sent' ? (
                                         <p className="m-0 text-lg text-outer-space-300">
-                                            <FailureCost
-                                                cause={outcome.cause}
-                                                fee={facts.fee}
-                                                instructionCount={facts.instructionCount ?? 0}
-                                            />
+                                            <SentParties outcome={outcome} />
                                         </p>
-                                    )
-                                ) : (
-                                    <OutcomeDetail outcome={outcome} />
+                                    ) : outcome.kind === 'failed' ? (
+                                        !failure && (
+                                            <p className="m-0 text-lg text-outer-space-300">
+                                                <FailureCost
+                                                    cause={outcome.cause}
+                                                    fee={facts.fee}
+                                                    instructionCount={facts.instructionCount ?? 0}
+                                                />
+                                            </p>
+                                        )
+                                    ) : (
+                                        <OutcomeDetail outcome={outcome} />
+                                    )}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    {!statusInCard && <StatusTag failed={failed} size="control" settled={settled} />}
+                                    {actions}
+                                </div>
+                                {/* The programs belong to the headline's cell, 16px under the status, unless they have a block. */}
+                                {!programsBlock && <div className="mt-1">{programsAndAction}</div>}
+                            </div>
+                        )}
+                        {headCell ? (
+                            <div className="grid grid-cols-1 sm:grid-cols-2">
+                                <ProTile label="Signature" className="sm:row-span-2">
+                                    <Signature signature={signature} alignItems="start" noTruncate />
+                                </ProTile>
+                                <ProTile label="Time" className="sm:border-l">
+                                    {blockTime === undefined ? 'Unavailable' : <Timestamp unixTimestamp={blockTime} />}
+                                </ProTile>
+                                <ProTile label="Slot" className="sm:border-l">
+                                    {slot === undefined ? '—' : <Slot slot={slot} link />}
+                                </ProTile>
+                            </div>
+                        ) : (
+                            // Layout 2: the signature takes half the row, the time and the slot a quarter each, as 7's
+                            // row of parameters; on a phone the time and the slot share a line under the signature.
+                            // The first row opens the card, with no hairline over it, and the memo closes it.
+                            <>
+                                <div className="grid grid-cols-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+                                    <ProTile label="Signature" className="col-span-2 sm:col-span-1" ruled={false}>
+                                        <Signature signature={signature} alignItems="start" noTruncate />
+                                    </ProTile>
+                                    <ProTile label="Time" ruled="phone" className="sm:border-l">
+                                        {blockTime === undefined ? (
+                                            'Unavailable'
+                                        ) : (
+                                            <Timestamp unixTimestamp={blockTime} />
+                                        )}
+                                    </ProTile>
+                                    <ProTile label="Slot" ruled="phone" className="border-l">
+                                        {slot === undefined ? '—' : <Slot slot={slot} link />}
+                                    </ProTile>
+                                </div>
+                                {memos.length > 0 && (
+                                    <HeaderMemos
+                                        memos={memos}
+                                        label="pro"
+                                        className="border-0 border-t border-solid border-outer-space-850 px-4 py-3.5 md:px-6"
+                                    />
                                 )}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2">
-                                {!statusInCard && <StatusTag failed={failed} size="control" settled={settled} />}
-                                {actions}
-                            </div>
-                            {/* The programs belong to the headline's cell, 16px under the status, unless they have a block. */}
-                            {!programsBlock && <div className="mt-1">{programsAndAction}</div>}
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2">
-                            <ProTile label="Signature" className="sm:row-span-2">
-                                <Signature signature={signature} alignItems="start" noTruncate />
-                            </ProTile>
-                            <ProTile label="Time" className="sm:border-l">
-                                {blockTime === undefined ? 'Unavailable' : <Timestamp unixTimestamp={blockTime} />}
-                            </ProTile>
-                            <ProTile label="Slot" className="sm:border-l">
-                                {slot === undefined ? '—' : <Slot slot={slot} link />}
-                            </ProTile>
-                        </div>
+                            </>
+                        )}
                     </Card>
                 )}
                 <div className={story ? 'flex min-w-0 flex-col gap-6 md:col-span-2' : 'contents'}>
-                    {memos.length > 0 && (
+                    {memos.length > 0 && (story || headCell) && (
                         <Card ui="dashkit" marginBottom="none">
                             <HeaderMemos memos={memos} label="pro" className="px-4 py-3.5 md:px-6" />
                         </Card>
@@ -516,13 +590,16 @@ export function RailFacts({
 
 // The card's column is 18rem from `lg`: explorer2's 22rem out of its 72rem page, on this narrower one. Its top meets
 // the header's. Layout 8's landscape card takes two thirds of the row from `md`, the facts the third beside it.
-const proLayoutVariants = cva('mb-6 mt-6', {
+const proLayoutVariants = cva('mb-6', {
     variants: {
         card: {
             none: '',
             side: 'grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start',
             story: 'grid gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]',
         },
+        // `rail` (layout 2) starts level with the rail's card from `lg`, as far under the bar as the page's sides are in;
+        // stacked, it stands 24px under the card's buttons, as the blocks stand apart.
+        top: { page: 'mt-6', rail: 'mt-6 lg:mt-1' },
     },
 });
 const cardColumnVariants = cva('w-full min-w-0', {
@@ -539,8 +616,11 @@ function ProTile({
 }: {
     label: string;
     className?: string | undefined;
-    /** A hairline over the tile, on but for a bare one; the first tile of a panel goes without. */
-    ruled?: boolean;
+    /**
+     * A hairline over the tile, on but for a bare one; the first tile of a panel goes without. `phone` draws it only
+     * while the tiles stack, under `sm`.
+     */
+    ruled?: boolean | 'phone';
     /**
      * `rail` keeps the head's 16px sides at every width, as the rail is narrow (layout 12); `bare` stands on layout
      * 10's hero with no card, so it has neither sides of its own nor a hairline.
@@ -566,7 +646,7 @@ const proTileVariants = cva('flex min-w-0 flex-col gap-0.5 border-0 border-solid
             default: 'border-outer-space-850 px-4 py-3.5 md:px-6',
             rail: 'border-outer-space-850 px-4 py-3',
         },
-        ruled: { false: '', true: 'border-t' },
+        ruled: { false: '', phone: 'border-t sm:border-t-0', true: 'border-t' },
     },
 });
 

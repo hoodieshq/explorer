@@ -12,6 +12,7 @@ import {
     type KeyboardEvent,
     type MouseEvent,
     type PointerEvent,
+    type ReactNode,
     useEffect,
     useMemo,
     useRef,
@@ -43,6 +44,8 @@ const {
     chips,
     copy: cssCopy,
     cornersFixed,
+    textFloor,
+    calmRim,
     figure: cssFigure,
     flip: cssFlip,
     foot,
@@ -79,12 +82,18 @@ const {
  * turns it over, and the back lists every detail as a row of a receipt, each one to copy. Its colour says how it ended:
  * green for a success, maroon for a failure.
  */
+// REVIEW(HOO-1701): no layout turns the card over to its details for now; the front alone stays, still leaning to the
+// pointer.
+const FLIPS: boolean = false;
+
 export function TransactionCard2({
     content,
     blockTime,
     signer,
     details,
     story = false,
+    lede,
+    smallText = 'scale',
     shape = 'portrait',
     settled,
     corners = 'scale',
@@ -99,6 +108,10 @@ export function TransactionCard2({
      * amount in one line, to whom and for what under it, the program at the top, the date and the status at the foot.
      */
     story?: boolean;
+    /** REVIEW(HOO-1701): the line under the story's, in place of to whom: from whom to whom, as layout 2's title has it. */
+    lede?: ReactNode;
+    /** REVIEW(HOO-1701): `floor` keeps the small type at 16px or more, its size on a 577px window (layout 1). */
+    smallText?: 'scale' | 'floor';
     /** REVIEW(HOO-1701): layout 8 lays the card on its side, to give the story's line the width. */
     shape?: 'portrait' | 'landscape';
     /** How settled it is, after the status on the story front: "finalized", or a count of confirmations. */
@@ -195,7 +208,7 @@ export function TransactionCard2({
     return (
         <article
             ref={root}
-            className={`${X2_FONTS} ${cssRoot} ${shape === 'landscape' ? landscape : ''} ${corners === 'fixed' ? cornersFixed : ''}`}
+            className={`${X2_FONTS} ${cssRoot} ${shape === 'landscape' ? landscape : ''} ${corners === 'fixed' ? cornersFixed : ''} ${smallText === 'floor' ? textFloor : ''} ${story ? calmRim : ''}`}
             data-flipped={flipped || undefined}
             data-still={reduced || undefined}
             style={{ '--lean': `${flipped ? 4 : 11}deg`, '--shade': fill.base[1] } as CSSProperties}
@@ -216,6 +229,7 @@ export function TransactionCard2({
                                 blockTime={blockTime}
                                 state={settled ? `${state}, ${settled}` : state}
                                 signer={signer}
+                                lede={lede}
                             />
                         ) : (
                             <Front
@@ -228,44 +242,53 @@ export function TransactionCard2({
                             />
                         )}
                         <span className={sheen} aria-hidden />
-                        <button
-                            ref={hitRef}
-                            type="button"
-                            className={hit}
-                            aria-pressed={flipped}
-                            aria-label={`${title}. ${state}${when ? `, ${when}` : ''}. Show the details`}
-                            onClick={event => turnOver(event)}
-                        />
+                        {FLIPS && (
+                            <button
+                                ref={hitRef}
+                                type="button"
+                                className={hit}
+                                aria-pressed={flipped}
+                                aria-label={`${title}. ${state}${when ? `, ${when}` : ''}. Show the details`}
+                                onClick={event => turnOver(event)}
+                            />
+                        )}
                     </div>
-                    <div className={`${side} ${back}`} inert={!flipped} onClick={onBackClick}>
-                        <div className={`${cssCard} ${cardBack}`} style={{ '--fill': fillCss(fill) } as CSSProperties}>
-                            <header className={backHead}>
-                                <p className={backTitle}>{title}</p>
-                                <button
-                                    ref={closeRef}
-                                    type="button"
-                                    className={backButton}
-                                    onClick={event => turnOver(event)}
-                                    aria-label="Close details"
-                                    title="Close"
-                                >
-                                    <X2Icon name="close" size={20} />
-                                </button>
-                            </header>
-                            <dl className={rows}>
-                                {details.map(detail => (
-                                    <DetailRow key={detail.label} detail={detail} />
-                                ))}
-                            </dl>
+                    {FLIPS && (
+                        <div className={`${side} ${back}`} inert={!flipped} onClick={onBackClick}>
+                            <div
+                                className={`${cssCard} ${cardBack}`}
+                                style={{ '--fill': fillCss(fill) } as CSSProperties}
+                            >
+                                <header className={backHead}>
+                                    <p className={backTitle}>{title}</p>
+                                    <button
+                                        ref={closeRef}
+                                        type="button"
+                                        className={backButton}
+                                        onClick={event => turnOver(event)}
+                                        aria-label="Close details"
+                                        title="Close"
+                                    >
+                                        <X2Icon name="close" size={20} />
+                                    </button>
+                                </header>
+                                <dl className={rows}>
+                                    {details.map(detail => (
+                                        <DetailRow key={detail.label} detail={detail} />
+                                    ))}
+                                </dl>
+                            </div>
+                            <span className={sheen} aria-hidden />
                         </div>
-                        <span className={sheen} aria-hidden />
-                    </div>
+                    )}
                 </div>
             </div>
             {/* The turn mark: it follows the pointer and says a click turns the card over; it turns with the card. */}
-            <span className={aim} aria-hidden>
-                <X2Icon name="flip" size={18} />
-            </span>
+            {FLIPS && (
+                <span className={aim} aria-hidden>
+                    <X2Icon name="flip" size={18} />
+                </span>
+            )}
         </article>
     );
 }
@@ -360,6 +383,7 @@ function StoryFront({
     blockTime,
     state,
     signer,
+    lede,
 }: {
     content: TransactionCardContent;
     fill: Fill;
@@ -368,6 +392,7 @@ function StoryFront({
     blockTime: number | undefined;
     state: string;
     signer: string | undefined;
+    lede: ReactNode;
 }) {
     const figure = useFigureParts(content.figure.kind === 'amount' ? content.figure.change : undefined);
     const sub = useFigureParts(content.sub?.kind === 'amount' ? content.sub.change : undefined);
@@ -417,10 +442,14 @@ function StoryFront({
                         )}
                     </span>
                 </p>
-                {to && (
-                    <p className={`${cssSub} ${storySub}`}>
-                        <ToLine text={to} recipient={content.recipient} />
-                    </p>
+                {lede ? (
+                    <p className={`${cssSub} ${storySub}`}>{lede}</p>
+                ) : (
+                    to && (
+                        <p className={`${cssSub} ${storySub}`}>
+                            <ToLine text={to} recipient={content.recipient} />
+                        </p>
+                    )
                 )}
                 {content.sub?.kind === 'amount' && (
                     <p className={`${cssSub} ${storySub}`}>{`${content.sub.prefix}${sub.amount} ${sub.unit}`}</p>

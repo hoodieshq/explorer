@@ -21,9 +21,17 @@ import { Card } from '@/app/shared/ui/Card';
 import type { FailureCause, InvokedProgram, OutcomeSummary } from '../../lib/outcome-summary';
 import { SHOWN_STUDIES, topStudyAtom } from '../../model/header-variant';
 import { MemoLines } from '../HeaderMemos';
-import { FailureSentence, OutcomeDetail, OutcomeHeadline, ProgramList, SentParties } from '../OutcomeHeadline';
+import { NftPreview } from '../NftPreview';
+import {
+    FailureSentence,
+    InkAddresses,
+    OutcomeDetail,
+    OutcomeHeadline,
+    ProgramList,
+    SentParties,
+} from '../OutcomeHeadline';
 import { FAILED, heroCss, SUCCESS } from './card-fill';
-import { EXPLAIN_ZONE_STYLE } from './explain-zone';
+import { EXPLAIN_ZONE_STYLE, HEAD_ZONE_STYLE } from './explain-zone';
 import { FailureCost } from './FailureCard';
 import type { HeaderFactsData } from './HeaderFacts';
 import { StatusTag } from './HeaderFacts';
@@ -44,8 +52,10 @@ type StudyProps = {
     inspect?: ReactNode;
     /** How settled the transaction is, after the status: "finalized", or how many confirmations it has. */
     settled: string;
-    /** Why a failure failed, in the programs' place. */
+    /** Why a failure failed, the line under its title. */
     failure?: ReactNode;
+    /** What the program says it did and what to beware of, under the line under the title. */
+    notes?: ReactNode;
     /** The Summary tab's anchor. */
     id?: string | undefined;
 };
@@ -53,9 +63,12 @@ type StudyProps = {
 /** The parts every layout sets: all that layout 10's top block says. */
 type Parts = StudyProps & {
     status: (tone?: 'soft' | 'solid') => ReactNode;
-    title: (size: TitleSize, className?: string) => ReactNode;
+    /** `fill` sets the title in the ink of the colour it stands on (20's head), not the page's white. */
+    title: (size: TitleSize, className?: string, ink?: TitleInk) => ReactNode;
     /** The line under the title, or the failure's reason. */
     lede: ReactNode;
+    /** The picture of the NFT it bought or sold, beside the title where a layout has room for it (20, 21). */
+    art: ReactNode;
     calls: (className?: string) => ReactNode;
     params: Param[];
     /** The parameters the stamp does not hold: all but the time and the slot. */
@@ -65,6 +78,7 @@ type Parts = StudyProps & {
 type Param = { key: string; label: string; value: ReactNode };
 // `xlSm` is `xl` grown from `sm` rather than `md` (18).
 type TitleSize = 'xl' | 'xlSm' | 'lg';
+type TitleInk = 'page' | 'fill';
 
 /**
  * Layout 13: layout 10's top block in several layouts, one at a time. Its number stands after the logo, with buttons to
@@ -80,8 +94,15 @@ type TitleSize = 'xl' | 'xlSm' | 'lg';
 export function TopBlockStudy(props: StudyProps) {
     const study = useAtomValue(topStudyAtom);
     // A layout set aside still shows when the design menu picks it.
+    const parts = getParts(props);
     const [, Layout] = STUDIES.find(([number]) => number === study) ?? SHOWN.at(0) ?? [1, StudyGridSheet];
-    return <Layout {...getParts(props)} />;
+    const lede = (
+        <>
+            {parts.lede}
+            {props.notes}
+        </>
+    );
+    return <Layout {...parts} lede={props.notes ? lede : parts.lede} />;
 }
 
 // The layouts by the number each was reviewed under.
@@ -98,6 +119,8 @@ const STUDIES: [number, (parts: Parts) => ReactNode][] = [
     [17, StudyQuietOneCardRow],
     [18, StudyQuietButtonsRow],
     [19, StudyStatusOnTop],
+    [20, StudyTintedHead],
+    [21, StudyRimmedHead],
 ];
 
 // The ones still compared; the rest are set aside, kept to bring back.
@@ -126,6 +149,7 @@ function getParts(props: StudyProps): Parts {
     ];
     return withHead({
         ...props,
+        art: outcome.kind === 'bought' || outcome.kind === 'sold' ? <NftPreview mint={outcome.item.mint} /> : undefined,
         calls: className => (
             <div className={cn(HERO_CALLS_TOP, className)}>
                 {action}
@@ -137,10 +161,11 @@ function getParts(props: StudyProps): Parts {
         ),
         lede: failure ?? <OutcomeDetail outcome={outcome} />,
         params,
-        programs: failure ? [] : programs,
+        // A failure keeps its programs: its reason is the title now, not a line in their place.
+        programs,
         status: (tone = 'soft') => <StatusTag failed={failed} size="control" settled={settled} tone={tone} />,
-        title: (size, className) => (
-            <h1 className={cn(titleVariants({ size }), className)}>
+        title: (size, className, ink) => (
+            <h1 className={cn(titleVariants({ ink, size }), className)}>
                 <OutcomeHeadline outcome={outcome} />
             </h1>
         ),
@@ -148,13 +173,25 @@ function getParts(props: StudyProps): Parts {
     });
 }
 
-const titleVariants = cva('m-0 font-medium text-white [text-wrap:balance]', {
+const titleVariants = cva('m-0 font-medium [text-wrap:balance]', {
+    defaultVariants: { ink: 'page' },
     variants: {
+        ink: { fill: 'text-inherit', page: 'text-white' },
         size: {
             lg: 'text-2xl leading-8 md:text-[2rem] md:leading-10',
             xl: 'text-[1.75rem] leading-9 md:text-[2.5rem] md:leading-[3rem]',
             xlSm: 'text-[1.75rem] leading-9 sm:text-[2.5rem] sm:leading-[3rem]',
         },
+    },
+});
+
+// The failure's mark before its title: the state's red, or on 20's red fill the fill's ink, where red would vanish.
+const failureMarkVariants = cva('inline-flex align-[-0.1em] [&>svg]:h-[0.9em] [&>svg]:w-[0.9em]', {
+    defaultVariants: { ink: 'page', size: 'xl' },
+    variants: {
+        ink: { fill: 'text-inherit', page: 'text-red-400' },
+        // 18's to 21's title, `xlSm`, keeps its mark half as far from the words.
+        size: { lg: 'mr-3', xl: 'mr-3', xlSm: 'mr-1.5' },
     },
 });
 
@@ -257,7 +294,8 @@ function StudySheetStamp(parts: Parts) {
                 </div>
                 <div className="flex flex-col items-start gap-4 px-4 py-3 sm:p-5 md:p-6">
                     <Words title={title('xl')} lede={lede} />
-                    <Programs programs={programs} size="lg" />
+                    {/* The programs as small as the parameters' values under them, such as who signed it. */}
+                    <Programs programs={programs} size="sm" />
                     {calls()}
                 </div>
                 <ParamGrid params={rowParams} />
@@ -356,7 +394,7 @@ function StudyQuietOneCard(parts: Parts) {
     const { id, inspect, actions } = parts;
     return (
         <header id={id} className="mb-6 mt-6 flex flex-col gap-3">
-            <QuietHead {...parts} end={<HeadButtons inspect={inspect} actions={actions} />} />
+            <QuietHead {...parts} end={<HeadButtons inspect={inspect} actions={actions} />} settledHere={false} />
             <ColumnsCard {...parts} />
         </header>
     );
@@ -396,6 +434,18 @@ function StudyStatusOnTop(parts: Parts) {
     return <QuietButtonsHeader parts={parts} line="over" />;
 }
 
+// --- 20. 18 with its head on the colour of how it ended, the stamp's green or red, and the status as plain words after
+// its mark, not a badge.
+function StudyTintedHead(parts: Parts) {
+    return <QuietButtonsHeader parts={parts} line="under" tint="fill" />;
+}
+
+// --- 21. 20 with the colour of how it ended as the head's hairline rim, on a dark shade of it in the answer's grain, so
+// its words keep the page's ink and the status is 18's badge again.
+function StudyRimmedHead(parts: Parts) {
+    return <QuietButtonsHeader parts={parts} line="under" tint="rim" />;
+}
+
 /**
  * Every layout's title and the line under it, as 18 set them: a failure's reason is the title, after the failure card's
  * mark, and what it cost the line under it; a transfer's title keeps what was sent, and whom from and to follow in the
@@ -404,7 +454,9 @@ function StudyStatusOnTop(parts: Parts) {
 function withHead(parts: Parts): Parts {
     const { outcome } = parts;
     if (outcome.kind === 'failed') return failedHead(parts, outcome.cause);
-    if (outcome.kind !== 'sent') return parts;
+    // An action named without its amounts leaves the transfer, whole, to the line under the title; one that names its
+    // own accounts ("to validator A") says them there in place of the transfer's parties.
+    if (outcome.kind !== 'sent' || outcome.action?.amounts.length === 0 || outcome.action?.places) return parts;
     return {
         ...parts,
         lede: (
@@ -412,8 +464,8 @@ function withHead(parts: Parts): Parts {
                 <SentParties outcome={outcome} />
             </p>
         ),
-        title: (size, className) => (
-            <h1 className={cn(titleVariants({ size }), className)}>
+        title: (size, className, ink) => (
+            <h1 className={cn(titleVariants({ ink, size }), className)}>
                 <OutcomeHeadline outcome={outcome} parties="apart" />
             </h1>
         ),
@@ -430,11 +482,11 @@ function failedHead(parts: Parts, cause: FailureCause): Parts {
                 <FailureCost cause={cause} fee={facts.fee} instructionCount={facts.instructionCount ?? 0} />
             </p>
         ),
-        title: (size, className) => (
-            <h1 className={cn(titleVariants({ size }), className)}>
+        title: (size, className, ink) => (
+            <h1 className={cn(titleVariants({ ink, size }), className)}>
                 {/* The failure card's mark, in the state's red, at the title's size: 0.9em, its middle on the capitals'
                   (0.35em up), so it is lowered by 0.45em less that. */}
-                <span className="mr-3 inline-flex align-[-0.1em] text-red-400 [&>svg]:h-[0.9em] [&>svg]:w-[0.9em]">
+                <span className={failureMarkVariants({ ink, size })}>
                     <X2Icon name="failed-22" size={22} label="Failed" />
                 </span>
                 <FailureSentence cause={cause} />
@@ -444,11 +496,17 @@ function failedHead(parts: Parts, cause: FailureCause): Parts {
 }
 
 /** 18's and 19's header: the head with the buttons in its status's line, then the memo's card. */
-function QuietButtonsHeader({ parts, line }: { parts: Parts; line: 'under' | 'over' }) {
+function QuietButtonsHeader({ parts, line, tint = false }: { parts: Parts; line: 'under' | 'over'; tint?: HeadTint }) {
     const { id } = parts;
     return (
         <header id={id} className="mb-6 mt-6 flex flex-col gap-3">
-            <QuietHead {...parts} row={<ParamsRow {...parts} phone="pair" />} memo="apart" withExplain={line} />
+            <QuietHead
+                {...parts}
+                row={<ParamsRow {...parts} phone="pair" />}
+                memo="apart"
+                withExplain={line}
+                tint={tint}
+            />
             <MemoCard memos={parts.facts.memos} />
         </header>
     );
@@ -467,6 +525,7 @@ function QuietHead({
     settled,
     title,
     lede,
+    art,
     action,
     inspect,
     actions,
@@ -475,6 +534,8 @@ function QuietHead({
     row,
     memo = 'inside',
     withExplain = false,
+    settledHere = true,
+    tint = false,
 }: Parts & {
     children?: ReactNode;
     end?: ReactNode;
@@ -482,22 +543,56 @@ function QuietHead({
     memo?: 'inside' | 'apart';
     // 18's `under` holds from `md`: narrower, it parts the line, the status over the title, the buttons under it.
     withExplain?: false | 'under' | 'over';
+    /** Off (16), how settled it is goes to Transaction details, as 18's does. */
+    settledHere?: boolean;
+    /**
+     * The head laid over its answer as a card of its own in the colour of how it ended: 20's `fill`, its words in the
+     * fill's ink and the status as words after a mark; 21's `rim`, that colour as its rim, the page's ink and badge.
+     */
+    tint?: HeadTint;
 }) {
     const { failed, blockTime, memos } = facts;
-    const state = (
+    const body = useRef<HTMLDivElement>(null);
+    const layered = tint !== false;
+    const fill = tint === 'fill';
+    useAnswerDepth(body, layered);
+    const state = fill ? (
+        // On the fill the status is its words after its mark, in the fill's ink.
+        <StampState failed={failed} />
+    ) : (
         // The page's own status badge, as tall and as round as the buttons: a success in the status green on its soft
         // ground, a failure on the bright red ground, so it reads first. 18 leaves how settled it is to the Confirmation
-        // row of Fees and compute, so the time fits on the status's line on a phone too.
-        <StatusTag failed={failed} size="control" {...(!withExplain && { settled })} tone={failed ? 'solid' : 'soft'} />
+        // row of Transaction details, so the time fits on the status's line on a phone too.
+        <StatusTag
+            failed={failed}
+            size="control"
+            {...(!withExplain && settledHere && { settled })}
+            tone={failed ? 'solid' : 'soft'}
+        />
     );
     return (
         <Card ui="dashkit" marginBottom="none">
-            <div className={quietHeadBodyVariants({ phone: withExplain ? 'tight' : 'loose' })}>
+            <div
+                ref={body}
+                className={quietHeadBodyVariants({ phone: withExplain ? 'tight' : 'loose', tint: layered })}
+                style={
+                    fill ? { color: TINT_INK } : tint === 'rim' ? HEAD_RIM[failed ? 'failed' : 'success'] : undefined
+                }
+            >
+                {tint && (
+                    // 20's fill and 21's rim, a layer of its own, so the answer can lie under it: it ends 8px into the
+                    // answer, its rounded foot over the answer's top. Its rim is an inset shadow, within its bounds.
+                    <span
+                        aria-hidden
+                        className={TINT_LAYER}
+                        style={(fill ? TINT_LOOK.fill : TINT_LOOK.rim)[failed ? 'failed' : 'success']}
+                    />
+                )}
                 {withExplain ? (
-                    <div className={EXPLAIN_LINE} style={EXPLAIN_ZONE}>
+                    <div className={explainLineVariants({ tint: layered })} style={EXPLAIN_ZONE}>
                         <div className="flex w-full flex-wrap items-center gap-2 md:w-auto">
                             {state}
-                            <StampTime blockTime={blockTime} />
+                            <StampTime blockTime={blockTime} ink={fill ? 'inherit' : 'page'} />
                         </div>
                         {action}
                         {/* Under `md` the buttons follow Explain it as one block, ordered one by one, since a box
@@ -507,9 +602,23 @@ function QuietHead({
                             {inspect}
                             {actions}
                         </div>
-                        <div className={explainTitleVariants({ line: withExplain })}>
-                            {title('xlSm')}
-                            {lede}
+                        {/* The title's block, and the NFT's picture beside it, as tall as the block. */}
+                        <div className={explainTitleVariants({ line: withExplain, tint: fill })}>
+                            <div className="flex min-w-0 flex-1 flex-col gap-1">
+                                {fill ? (
+                                    // On the fill the addresses take its ink, as the links would vanish in the green.
+                                    <InkAddresses>
+                                        {title('xlSm', undefined, 'fill')}
+                                        {lede}
+                                    </InkAddresses>
+                                ) : (
+                                    <>
+                                        {title('xlSm')}
+                                        {lede}
+                                    </>
+                                )}
+                            </div>
+                            {art}
                         </div>
                     </div>
                 ) : (
@@ -522,15 +631,19 @@ function QuietHead({
                         {/* One line: how it ended, then the time, and what follows it, each with its name before it
                           but the time, which reads as one. */}
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                            {state}
-                            <StampTime blockTime={blockTime} />
+                            {/* The time close to the status, as 18 sets them. */}
+                            <div className="flex flex-wrap items-center gap-2">
+                                {state}
+                                <StampTime blockTime={blockTime} />
+                            </div>
                             {children}
                             {end}
                         </div>
                     </>
                 )}
             </div>
-            {row && <div className="border-0 border-t border-solid border-outer-space-850">{row}</div>}
+            {/* Under 20's fill and 21's rim, whose rounded foot parts it from the row, the row needs no hairline. */}
+            {row && <div className={layered ? '' : 'border-0 border-t border-solid border-outer-space-850'}>{row}</div>}
             {memo === 'inside' && memos.length > 0 && (
                 <div className="border-0 border-t border-solid border-outer-space-850 px-4 py-3 sm:p-5 md:p-6">
                     <Labelled label={memos.length === 1 ? 'Memo' : 'Memos'}>
@@ -557,26 +670,81 @@ const EXPLAIN_LINE = [
     'flex flex-wrap items-center gap-2',
     '[&_[data-explain-toggle]]:order-2 md:[&_[data-explain-toggle]]:order-4',
     '[&_[data-explain-body]]:order-6 [&_[data-explain-note]]:order-6 [&_[data-explain-note]]:basis-full',
-    '[&_[data-explain-body]]:-mx-4 [&_[data-explain-body]]:-mb-3 [&_[data-explain-body]]:mt-1',
-    '[&_[data-explain-body]]:px-4 [&_[data-explain-body]]:py-3',
-    '[&_[data-explain-body]]:w-[calc(100%+2rem)] [&_[data-explain-body]]:shrink-0',
-    'sm:[&_[data-explain-body]]:-mx-5 sm:[&_[data-explain-body]]:-mb-5 sm:[&_[data-explain-body]]:mt-3',
-    'sm:[&_[data-explain-body]]:w-[calc(100%+2.5rem)] sm:[&_[data-explain-body]]:p-5',
-    'md:[&_[data-explain-body]]:-mx-6 md:[&_[data-explain-body]]:-mb-6 md:[&_[data-explain-body]]:mt-4',
-    'md:[&_[data-explain-body]]:w-[calc(100%+3rem)] md:[&_[data-explain-body]]:p-6',
-    EXPLAIN_BODY_LOOK,
+    '[&_[data-explain-body]]:shrink-0',
 ].join(' ');
 
-// Where the title stands. 19 sets it under the whole line, 36px under it, 48px from `md`, the line's own gap included.
-// 18 sets it over the line once the buttons, labelled, fit beside the status, from `md`, as far from it. Narrower, where
-// the buttons take a line of their own, 18 parts them: the status over the title, 16px over it, and the buttons 36px
-// under it.
-const explainTitleVariants = cva('flex basis-full flex-col gap-1', {
+// The answer reaches the head's edges through the head's padding: the card's own in 18 and 19.
+const EXPLAIN_BLEED = [
+    '[&_[data-explain-body]]:-mx-4 [&_[data-explain-body]]:-mb-3',
+    '[&_[data-explain-body]]:w-[calc(100%+2rem)]',
+    'sm:[&_[data-explain-body]]:-mx-5 sm:[&_[data-explain-body]]:-mb-5',
+    'sm:[&_[data-explain-body]]:w-[calc(100%+2.5rem)]',
+    'md:[&_[data-explain-body]]:-mx-6 md:[&_[data-explain-body]]:-mb-6',
+    'md:[&_[data-explain-body]]:w-[calc(100%+3rem)]',
+].join(' ');
+
+// 20's and 21's head pads 1px more, and a phone's the same on every side (see `quietHeadBodyVariants`).
+const TINT_BLEED = [
+    '[&_[data-explain-body]]:-mx-[17px] [&_[data-explain-body]]:-mb-[17px]',
+    '[&_[data-explain-body]]:w-[calc(100%+34px)]',
+    'sm:[&_[data-explain-body]]:-mx-[21px] sm:[&_[data-explain-body]]:-mb-[21px]',
+    'sm:[&_[data-explain-body]]:w-[calc(100%+42px)]',
+    'md:[&_[data-explain-body]]:-mx-[25px] md:[&_[data-explain-body]]:-mb-[25px]',
+    'md:[&_[data-explain-body]]:w-[calc(100%+50px)]',
+].join(' ');
+
+// The answer's padding, the card's own, and its distance from the line above it.
+const EXPLAIN_PAD = [
+    '[&_[data-explain-body]]:mt-1 sm:[&_[data-explain-body]]:mt-3 md:[&_[data-explain-body]]:mt-4',
+    '[&_[data-explain-body]]:px-4 [&_[data-explain-body]]:py-3',
+    'sm:[&_[data-explain-body]]:p-5 md:[&_[data-explain-body]]:p-6',
+].join(' ');
+
+// 20's answer tucks its top 8px under the fill's rounded foot, so its top padding is 8px deeper. The fill must not grow
+// when it opens: its foot stays where the head's own padding put it, the line's 8px gap and its bottom padding under the
+// buttons (16, 20, 24px, and the 1px of the rim), so the answer starts 8px above that: 17 - 16, 21 - 16 and 25 - 16. It
+// pads a phone 16px on every side, as the head over it does.
+const TINT_PAD = [
+    '[&_[data-explain-body]]:mt-px sm:[&_[data-explain-body]]:mt-[5px] md:[&_[data-explain-body]]:mt-[9px]',
+    '[&_[data-explain-body]]:px-4 [&_[data-explain-body]]:pb-4 [&_[data-explain-body]]:pt-6',
+    'sm:[&_[data-explain-body]]:px-5 sm:[&_[data-explain-body]]:pb-5 sm:[&_[data-explain-body]]:pt-7',
+    'md:[&_[data-explain-body]]:px-6 md:[&_[data-explain-body]]:pb-6 md:[&_[data-explain-body]]:pt-8',
+].join(' ');
+
+const explainLineVariants = cva(EXPLAIN_LINE, {
+    variants: {
+        // 20 sets the answer under the fill as a card of its own in a dark Solana purple, the fill's rounded foot laid
+        // over its top, the page's card under it; rounded, its rim a lighter shade of it, its words light on it.
+        tint: {
+            false: `${EXPLAIN_BODY_LOOK} ${EXPLAIN_PAD} ${EXPLAIN_BLEED}`,
+            true: [
+                TINT_PAD,
+                TINT_BLEED,
+                // The answer lies under the line, so the line would take the presses meant for it: the line lets them
+                // through and its parts take their own.
+                'pointer-events-none [&>*]:pointer-events-auto',
+                '[&_[data-explain-body]]:relative [&_[data-explain-body]]:z-[-2]',
+                '[&_[data-explain-body]]:rounded-lg [&_[data-explain-body]]:border [&_[data-explain-body]]:border-solid',
+                '[&_[data-explain-body]]:border-[#55349a] [&_[data-explain-body]]:bg-[#2c1458]',
+                '[&_[data-explain-body]]:text-[#f4efff] [&_[data-explain-body]]:[background-image:var(--explain-zone)]',
+            ].join(' '),
+        },
+    },
+});
+
+// Where the title stands, its distances counted from its own line height, so they keep their ratio as the title grows
+// (36px, 48px from `sm`): a whole line height parts the title's block from the buttons, a third of it the status from
+// the title, the line's own 8px gap included. 19 sets the title under the whole line. 18 sets it over the line once the
+// buttons, labelled, fit beside the status, from `md`. Narrower, where the buttons take a line of their own, 18 parts
+// them: the status over the title and the buttons under it.
+const explainTitleVariants = cva('flex basis-full gap-4', {
     variants: {
         line: {
-            over: 'order-5 mt-7 md:mt-10',
-            under: 'order-1 mb-7 mt-2 md:-order-1 md:mb-10 md:mt-0',
+            over: 'order-5 mt-7 sm:mt-10',
+            under: 'order-1 mb-7 mt-1 sm:mb-10 sm:mt-2 md:-order-1 md:mt-0',
         },
+        // 20: the line under the title in the fill's ink, a little quieter than the title, not the page's grey.
+        tint: { false: '', true: '[&>div>p]:text-inherit [&>div>p]:opacity-80' },
     },
 });
 
@@ -692,13 +860,24 @@ const paramsRowVariants = cva('grid w-full min-w-0 sm:grid-cols-[minmax(0,2fr)_m
 const SECOND_OF_PAIR = 'border-l';
 
 // A card's or a cell's padding, in three steps: a phone's 16px across and 12px down, a little roomier than the rows of
-// Fees and compute; a tablet's 20px from `sm`; a desktop's 24px from `md`.
+// Transaction details; a tablet's 20px from `sm`; a desktop's 24px from `md`.
 const PAD = 'px-4 py-3 sm:p-5 md:p-6';
 
 // The head's padding and its room between the title and the status line: 18 pads a phone's as its other rows, 16px
 // across and 12px down, and keeps 36px over the status.
-const quietHeadBodyVariants = cva('flex flex-col text-sm leading-5 sm:p-5 md:gap-12 md:p-6', {
-    variants: { phone: { loose: 'gap-12 px-4 py-3', tight: 'gap-9 px-4 py-3' } },
+const quietHeadBodyVariants = cva('flex flex-col text-sm leading-5 md:gap-12', {
+    variants: {
+        phone: { loose: 'gap-12', tight: 'gap-9' },
+        // 20's fill is a card of its own laid over the card: it covers the card's edge at the top and the sides and
+        // rounds all four corners. Its rim, a lighter shade of its fill, is an inset shadow, not a border, so the answer
+        // laid over its foot covers it. Laid over the card's 1px border, it pads 1px more than the card, so its words
+        // stand on the vertical of the rows under it; and it pads a phone the same on every side, 16px, so its status
+        // stands as far from its left edge as from its top and its buttons as far from its right as from its foot.
+        tint: {
+            false: 'px-4 py-3 sm:p-5 md:p-6',
+            true: 'relative isolate -m-px rounded-lg p-[17px] sm:p-[21px] md:p-[25px]',
+        },
+    },
 });
 
 // A cell after the first: a hairline down its left, the row's full height, from `sm`; over it when the cells stack.
@@ -841,7 +1020,9 @@ function Plate({ outcome, facts, settled, room = 'tight' }: Parts & { room?: 'ti
                         />
                     </div>
                     {signer && (
-                        <div className="flex flex-col items-end gap-0.5">
+                        // On a phone it wraps under the time, so it keeps to the left edge; from `sm` it fits beside it,
+                        // at the right end.
+                        <div className="flex flex-col items-start gap-0.5 sm:items-end">
                             <span>Signed by</span>
                             <PlateAddress address={signer.toBase58()} />
                         </div>
@@ -956,6 +1137,57 @@ const STAMP_FILL: Record<'failed' | 'success', CSSProperties> = {
 };
 
 // A chip is flat: on a dark card a gradient's darker foot reads as a dark rim.
+// 20's fill: Solana's bright green, and the bright red of a failure, in a near-black ink: 10.3:1 and 6.9:1, where white
+// would hold only 1.9:1 and 2.8:1 (WCAG asks 4.5:1). The rim is the fill a third of the way to white.
+// 21's rim is a hairline in a dimmed shade of that fill's colour, as the answer's purple rim is of the brand purple, on
+// a dark shade of it in the answer's grain, which hides the answer's top under its foot.
+type HeadTint = false | 'fill' | 'rim';
+// 21's buttons keep the page's grey rim with a hint of the head's colour in it, by `--head-rim`.
+const HEAD_RIM: Record<'failed' | 'success', CSSProperties> = {
+    failed: { '--head-rim': 'color-mix(in srgb, #f87171 15%, #525252)' } as CSSProperties,
+    success: { '--head-rim': 'color-mix(in srgb, #1dd79b 15%, #525252)' } as CSSProperties,
+};
+const TINT_LOOK: Record<'fill' | 'rim', Record<'failed' | 'success', CSSProperties>> = {
+    fill: {
+        failed: { background: '#f87171', boxShadow: 'inset 0 0 0 1px #faa0a0' },
+        success: { background: '#1dd79b', boxShadow: 'inset 0 0 0 1px #68e4bc' },
+    },
+    rim: {
+        failed: { ...HEAD_ZONE_STYLE.failed, boxShadow: 'inset 0 0 0 1px #8f3d3d' },
+        success: { ...HEAD_ZONE_STYLE.success, boxShadow: 'inset 0 0 0 1px #2e6b57' },
+    },
+};
+const TINT_INK = '#0c100e';
+const TINT_LAYER = 'pointer-events-none absolute inset-x-0 top-0 z-[-1] h-[var(--fill-height,100%)] rounded-lg';
+
+/**
+ * REVIEW(HOO-1701): 20's fill ends 8px into its answer: this keeps `--fill-height` on the head's body, from its top to
+ * there, unset with the answer closed, when the fill takes the whole head.
+ */
+function useAnswerDepth(ref: RefObject<HTMLDivElement | null>, on: boolean) {
+    useEffect(() => {
+        const body = ref.current;
+        if (!on || !body) return;
+        const measure = () => {
+            const answer = body.querySelector('[data-explain-body]');
+            // While the answer slides, a clip hides its top: what shows starts that far below its top.
+            const clip = answer ? getComputedStyle(answer).clipPath : 'none';
+            const hidden = clip.startsWith('inset(') ? parseFloat(clip.slice('inset('.length)) || 0 : 0;
+            // Counted from the top, which stays put while the answer slides, so the fill holds still.
+            if (!answer) {
+                body.style.removeProperty('--fill-height');
+                return;
+            }
+            const shows = answer.getBoundingClientRect().top + hidden;
+            body.style.setProperty('--fill-height', `${shows - body.getBoundingClientRect().top + 8}px`);
+        };
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(body);
+        return () => observer.disconnect();
+    }, [ref, on]);
+}
+
 const STAMP_FLAT: Record<'failed' | 'success', CSSProperties> = {
     failed: { background: '#821628', color: '#fff1e8' },
     success: { background: '#0d7255', color: '#f0fff6' },

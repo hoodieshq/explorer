@@ -8,7 +8,7 @@ Code facts were read at `123a0c300`.
 - Solscan shows an "AI Explanation" on its transaction page, behind a login. The Explorer has no login, so something other than an account must bound the cost of a model call.
 - `@explorer/entity-inspector` fetches and decodes a transaction on the server for `/mcp`. Its payload has no balance changes and no token symbols.
 - `/mcp` returns the whole inspector payload to its clients, so a field added to the payload is a change for every MCP client.
-- The inspector reads a finalized transaction of the legacy version or version 0. For a version 1 transaction it returns an error. The transaction page reads version 1.
+- The inspector reads a finalized transaction of the legacy version or version 0. For a version 1 transaction it returned an error at that commit. [#1540](https://github.com/solana-foundation/explorer/pull/1540) added version 1. The transaction page reads version 1.
 - The sender of a transaction writes its memos, its program logs and the Metaplex metadata of its tokens. `getTokenInfos` reads token symbols from the UTL list only.
 - `generateTokenBalanceRows` computes the token deltas for the Token Balances card inside `app/`. A package cannot import from `app/`.
 - `AGENTS.md` requires `superstruct` for runtime validation. `superstruct` produces no JSON Schema.
@@ -40,11 +40,11 @@ Spike: 20 mainnet transactions, 5 calls each, claude-haiku-5-5 through Claude Co
 
 Random sample: 200 transactions from four mainnet blocks, slots 478,673,331 to 478,676,331
 
-  version 1                                      107   54%   the card does not render
+  version 1                                      107   54%   measured before #1540
   failed                                          94   47%
   success, the signer's balance changed           40   20%   17 pay one asset and receive another
   success, no balance change, no decoder      34 to 64       nothing names an action;
-                                                             30 are version 1, which the inspector cannot read
+                                                             30 are version 1, not readable before #1540
 ```
 
 - The calls went through Claude Code, not through the AI SDK. The token counts, the time and the cost of a direct API call were not measured.
@@ -77,7 +77,7 @@ Alternatives considered:
 - **A second token delta function in the inspector.** Rejected: the Token Balances card and the explanation card could disagree on one page.
 - **One `zod` schema for the provider and for the parse.** Rejected: `AGENTS.md` requires `superstruct`. The cost is two definitions of one shape.
 - **Explain a confirmed transaction.** Rejected: a dropped fork would leave a wrong explanation in the cache, or the route would need a second cache duration for a window of about 32 slots.
-- **Render the card for every transaction version.** Rejected: the inspector cannot read version 1, so the card would fail for more than half of recent transactions.
+- **Render the card for every transaction version.** Rejected: the inspector refuses a version it does not know, so the card would show an error for it.
 - **Devnet and testnet at launch.** Rejected: a transaction on those clusters costs nothing to send, so sender-written logs and uncached requests are free to produce.
 - **Memo text in the model input.** Rejected: spam transactions carry memos with a domain to visit, and the model can repeat the domain on the card.
 - **Accept any number in a `text` segment.** Rejected: most program arguments are raw integers in the model input, so the model can write `270363287` for an amount of 270.363287. The rule allows up to three digits, so "2 of 3 signers" passes.
@@ -102,7 +102,7 @@ Alternatives considered:
 
 Reach:
 
-- The card does not render for a version 1 transaction: 54% of the random sample. Version 1 support in the inspector is a separate change of unknown size.
+- The card renders for the legacy version, version 0 and version 1. The spike called the model with no version 1 transaction, so the quality of those answers was not measured.
 - The explanation names no action for a transaction whose programs have no decoder. The headline then states the fee and that the signer called a program.
 - A token outside the UTL list has no name in the model input, so the model writes "a token" for it.
 - A reader waits for the model after the click: 7.0 s at the median in the spike.

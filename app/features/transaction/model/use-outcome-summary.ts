@@ -4,8 +4,10 @@ import { type CacheEntry, FetchStatus } from '@providers/cache';
 import { useCluster } from '@providers/cluster';
 import type { TransactionStatusInfo } from '@providers/transactions';
 import type { Details } from '@providers/transactions/parsed';
+import { programNameByAddress } from '@utils/programs';
 import { useEffect, useMemo, useRef } from 'react';
 
+import FLAGGED_ACCOUNTS_WARNING from '@/app/providers/accounts/flagged-accounts';
 import { transactionOutcomeAnalytics } from '@/app/shared/lib/analytics';
 
 import {
@@ -16,6 +18,7 @@ import {
     type OutcomeSummary,
     toOutcomeClass,
 } from '../lib/outcome-summary';
+import { getTransactionSignals, type TransactionSignals } from '../lib/transaction-signals';
 
 export function useOutcomeSummary({
     signature,
@@ -25,7 +28,7 @@ export function useOutcomeSummary({
     signature: string;
     info: TransactionStatusInfo | undefined;
     details: CacheEntry<Details> | undefined;
-}): { outcome: OutcomeSummary; programs: InvokedProgram[] } {
+}): { outcome: OutcomeSummary; programs: InvokedProgram[]; signals: TransactionSignals } {
     const { cluster, url } = useCluster();
     const transactionWithMeta = details?.data?.transactionWithMeta ?? undefined;
     const err = info?.result.err;
@@ -56,5 +59,15 @@ export function useOutcomeSummary({
 
     const programs = useMemo(() => getInvokedPrograms(instructions), [instructions]);
 
-    return { outcome, programs };
+    const signals = useMemo(
+        () => getTransactionSignals({ instructions, isFlagged, outcome, transactionWithMeta }),
+        [instructions, outcome, transactionWithMeta],
+    );
+
+    return { outcome, programs, signals };
+}
+
+// The flagged programs are ones whose upgrade key leaked after most of their trades, so a trade through one is no scam.
+function isFlagged(address: string): boolean {
+    return Object.hasOwn(FLAGGED_ACCOUNTS_WARNING, address) && programNameByAddress(address) === undefined;
 }

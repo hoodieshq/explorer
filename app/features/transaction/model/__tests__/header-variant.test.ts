@@ -42,15 +42,18 @@ describe('getFactsInHeader', () => {
         'explorer2-tron',
         'explorer2-pro-rail',
         'explorer2-study',
-    ] as const)('should leave the fee to the Fees and compute card under the %s header', variant => {
+    ] as const)('should leave the fee to the Transaction details card under the %s header', variant => {
         expect([...getFactsInHeader(variant, false)]).toEqual(['status', 'signature', 'slot', 'timestamp']);
     });
 });
 
 describe('LAYOUTS', () => {
-    it('should number the layouts through, the compared ones first, so a review can name one by its number', () => {
+    it('should number the layouts through, so a review can name one by its number', () => {
         expect(LAYOUTS.map(({ number }) => number)).toEqual(LAYOUTS.map((_, index) => index + 1));
-        expect(LAYOUTS.findIndex(({ hidden }) => hidden)).toBe(LAYOUTS.filter(({ hidden }) => !hidden).length);
+    });
+
+    it('should show the rimmed head alone, under the number it was reviewed by', () => {
+        expect(LAYOUTS.filter(({ hidden }) => !hidden)).toMatchObject([{ number: 8, study: 21 }]);
     });
 
     it('should list every header layout', () => {

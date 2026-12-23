@@ -2,6 +2,7 @@ import { PublicKey } from '@solana/web3.js';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { BigNumber } from 'bignumber.js';
 
+import type { KnownAction } from '../../lib/outcome-summary';
 import { OutcomeDetail, OutcomeHeadline, ProgramList, SentParties } from '../OutcomeHeadline';
 
 const SIGNER = new PublicKey('9noXzpXnkyEcKF3AeXqUHTdR59V5uvrRBUZ9bwfQwxNq');
@@ -23,6 +24,7 @@ vi.mock('@/app/providers/accounts/tokens', async importOriginal => ({
 vi.mock('@providers/cluster', () => ({ useCluster: () => ({ cluster: 0, genesisHash: undefined }) }));
 vi.mock('@utils/url', () => ({ useClusterPath: ({ pathname }: { pathname: string }) => pathname }));
 vi.mock('@entities/token-info', () => ({
+    useTokenInfo: () => ({ tokenInfo: undefined }),
     useTokenInfos: ({ mints }: { mints: string[] }) => ({
         tokenInfos: new Map(mints.flatMap(mint => (TOKEN_INFO[mint] ? [[mint, TOKEN_INFO[mint]]] : []))),
     }),
@@ -37,6 +39,95 @@ const token = (mint: string, amount: string, decimals = 6) => ({
 });
 
 describe('OutcomeHeadline', () => {
+    describe('with an action the Explorer names', () => {
+        const SENDER = { address: SIGNER, kind: 'account' as const };
+        const action = (words: string, rest: Partial<KnownAction> = {}): KnownAction => ({
+            amounts: [],
+            price: [],
+            tail: undefined,
+            words,
+            ...rest,
+        });
+
+        it('should lead the title with the action in place of the verb of the balances', () => {
+            const paid = sol(-1_288_000_000);
+            const { container } = render(
+                <OutcomeHeadline
+                    outcome={{
+                        action: action('Staked', { amounts: [paid] }),
+                        kind: 'sent',
+                        paid,
+                        recipient: { address: OTHER, kind: 'account' },
+                        sender: SENDER,
+                    }}
+                />,
+            );
+
+            // No recipient after the amount: the stake account is not someone the SOL was sent to.
+            expect(container).toHaveTextContent('Staked 1.288 SOL', { normalizeWhitespace: true });
+            expect(container).not.toHaveTextContent('to');
+        });
+
+        it('should state what was given for what, and close with the tail', () => {
+            const traded = action('Staked', { amounts: [sol(-100_000_000)], price: [token(USDC, '0.08615')] });
+            const withdrawn = action('Withdrew', { amounts: [sol(10_000_000)], tail: 'from stake' });
+            const swapped = { kind: 'swapped' as const, paid: [], received: [] };
+
+            const { container: tradedTitle } = render(<OutcomeHeadline outcome={{ ...swapped, action: traded }} />);
+            const { container: withdrawnTitle } = render(
+                <OutcomeHeadline outcome={{ ...swapped, action: withdrawn }} />,
+            );
+
+            expect(tradedTitle).toHaveTextContent('Staked 0.1 SOL for 0.08615 USDC');
+            expect(withdrawnTitle).toHaveTextContent('Withdrew 0.01 SOL from stake');
+        });
+
+        it('should name an NFT among the amounts', () => {
+            const minted = action('Minted', { amounts: [token(NFT, '1', 0)], price: [sol(-4_400_000_000)] });
+            const { container } = render(
+                <OutcomeHeadline
+                    outcome={{ action: minted, item: token(NFT, '1', 0), kind: 'bought', price: sol(-4_400_000_000) }}
+                />,
+            );
+
+            expect(container).toHaveTextContent('Minted Barrel #12870 for 4.4 SOL');
+        });
+
+        it('should put the balances under a title that has no amounts, in plain paid and received', () => {
+            const outcome = {
+                action: action('Listed an NFT for sale'),
+                item: token(NFT, '-1', 0),
+                kind: 'sold' as const,
+                price: sol(2_039_280),
+            };
+
+            const { container: title } = render(<OutcomeHeadline outcome={outcome} />);
+            const { container: detail } = render(<OutcomeDetail outcome={outcome} />);
+
+            expect(title.textContent).toBe('Listed an NFT for sale');
+            expect(detail).toHaveTextContent('The signer paid Barrel #12870 and received 0.002039 SOL');
+        });
+
+        it('should add no line under a title that states its amounts', () => {
+            const received = [sol(10_000_000)];
+            const { container } = render(
+                <OutcomeDetail
+                    outcome={{ action: action('Withdrew', { amounts: received }), kind: 'received', received }}
+                />,
+            );
+
+            expect(container).toBeEmptyDOMElement();
+        });
+    });
+
+    it('should say a Jito tip was paid beside the fee', () => {
+        const { container } = render(
+            <OutcomeDetail outcome={{ kind: 'signed', tip: new BigNumber(10_000), tokenHolders: [] }} />,
+        );
+
+        expect(container).toHaveTextContent('The signer paid only the fee and a Jito tip of 0.00001 SOL');
+    });
+
     it('should state a swap with amounts and token symbols, and no sign', () => {
         const { container } = render(
             <OutcomeHeadline
@@ -79,7 +170,7 @@ describe('OutcomeHeadline', () => {
                 outcome={{
                     kind: 'sent',
                     paid: sol(-3_000_000_000),
-                    recipient: { count: 2, kind: 'accounts' },
+                    recipient: { addresses: [SIGNER, OTHER], kind: 'accounts' },
                     sender: { address: SIGNER, kind: 'account' },
                 }}
             />,
@@ -175,7 +266,7 @@ describe('SentParties', () => {
                     kind: 'sent',
                     paid: token(USDC, '-3'),
                     recipient: undefined,
-                    sender: { count: 2, kind: 'accounts' },
+                    sender: { addresses: [SIGNER, OTHER], kind: 'accounts' },
                 }}
             />,
         );
@@ -190,12 +281,33 @@ describe('SentParties', () => {
                     kind: 'sent',
                     paid: sol(-3_000_000_000),
                     recipient: { address: OTHER, kind: 'account' },
-                    sender: { count: 3, kind: 'accounts' },
+                    sender: { addresses: [SIGNER, OTHER, new PublicKey(USDC)], kind: 'accounts' },
                 }}
             />,
         );
 
         expect(screen.getByRole('link', { name: '3 accounts' })).toHaveAttribute('href', '#accounts');
+    });
+
+    it('should list the counted accounts, linked, once the count is focused', async () => {
+        render(
+            <SentParties
+                outcome={{
+                    kind: 'sent',
+                    paid: sol(-3_000_000_000),
+                    recipient: { addresses: [SIGNER, OTHER], kind: 'accounts' },
+                    sender: { address: SIGNER, kind: 'account' },
+                }}
+            />,
+        );
+        expect(screen.queryByRole('link', { name: '7xKX…gAsU' })).not.toBeInTheDocument();
+
+        fireEvent.focus(screen.getByRole('link', { name: '2 accounts' }));
+
+        expect(await screen.findByRole('link', { name: '7xKX…gAsU' })).toHaveAttribute(
+            'href',
+            `/address/${OTHER.toBase58()}`,
+        );
     });
 });
 
@@ -211,7 +323,7 @@ describe('OutcomeDetail', () => {
             />,
         );
 
-        expect(container).toHaveTextContent('Instruction 3: custom error 6001. Only the fee was charged.');
+        expect(container).toHaveTextContent('Instruction 3: custom error 6001. Only the fee was charged');
     });
 
     it('should not repeat the full stop of an error message', () => {
@@ -232,7 +344,7 @@ describe('OutcomeDetail', () => {
         );
 
         expect(container).toHaveTextContent(
-            'Instruction 1: SlippageToleranceExceeded. Slippage tolerance exceeded. Only the fee was charged.',
+            'Instruction 1: SlippageToleranceExceeded. Slippage tolerance exceeded. Only the fee was charged',
         );
     });
 
@@ -306,7 +418,7 @@ describe('OutcomeDetail of a transaction where the signer paid only the fee', ()
     it('should name both sides whose tokens changed', () => {
         const { container } = render(<OutcomeDetail outcome={{ kind: 'signed', tokenHolders: [VAULT, POOL] }} />);
 
-        expect(container).toHaveTextContent('The signer paid only the fee. Tokens of A9Pz…qGYk and GX1t…VnzA changed.');
+        expect(container).toHaveTextContent('The signer paid only the fee. Tokens of A9Pz…qGYk and GX1t…VnzA changed');
     });
 
     it('should count the holders when there are more than two', () => {
@@ -314,7 +426,7 @@ describe('OutcomeDetail of a transaction where the signer paid only the fee', ()
             <OutcomeDetail outcome={{ kind: 'signed', tokenHolders: [VAULT, POOL, OTHER] }} />,
         );
 
-        expect(container).toHaveTextContent('The signer paid only the fee. Tokens of 3 other accounts changed.');
+        expect(container).toHaveTextContent('The signer paid only the fee. Tokens of 3 other accounts changed');
     });
 });
 

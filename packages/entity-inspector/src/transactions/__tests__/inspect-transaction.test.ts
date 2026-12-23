@@ -11,7 +11,10 @@ const PROBE = {
     slot: 123,
     transaction: {
         message: {
-            accountKeys: ['signer-address', 'program-address'],
+            accountKeys: [
+                '7UX2i7SucgLMQcfZ75s3VXmZZY4YRUyJN9X1RgfMoDUi',
+                '9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin',
+            ],
             header: { numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1, numRequiredSignatures: 1 },
             instructions: [{ accounts: [0], data: '3Bxs', programIdIndex: 1 }],
             recentBlockhash: 'GHtXQBbU',
@@ -35,8 +38,8 @@ describe('inspectTransaction', () => {
         const inspected = await inspectTransaction(SIGNATURE, 'mainnet-beta', dependencies(PROBE));
 
         expect(inspected?.balanceChanges).toEqual([
-            { account: 'signer-address', asset: 'sol', delta: '-0.000006' },
-            { account: 'program-address', asset: 'sol', delta: '0.000001' },
+            { account: '7UX2i7SucgLMQcfZ75s3VXmZZY4YRUyJN9X1RgfMoDUi', asset: 'sol', delta: '-0.000006' },
+            { account: '9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin', asset: 'sol', delta: '0.000001' },
         ]);
         expect(inspected?.payload.entity).toMatchObject({ confirmation_status: 'finalized', fee_lamports: 5000 });
     });

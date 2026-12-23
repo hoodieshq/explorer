@@ -19,17 +19,19 @@ export type HeaderVariant =
     | 'explorer2-study'
     | 'middle';
 
-// One numbering through every layout, layout 13's each on its own: the ones the review still compares first, in the
-// order the pill after the logo steps through them, then the ones set aside, behind the design menu's Hidden toggle.
+// One numbering through every layout, layout 13's each on its own. The review settled on one, the rimmed head, which keeps
+// its number 8; the rest are set aside, behind the design menu's Hidden toggle, and open by `?layout=` too.
 // `study` names one of layout 13's by the number it was reviewed under, which the stored choice keeps.
 const COMPARED: readonly LayoutEntry[] = [
-    { name: 'Pro, story card', variant: 'explorer2-pro-story' },
-    { name: 'Pro, wide', variant: 'explorer2-pro-wide' },
-    { name: 'explorer2 Tron', variant: 'explorer2-tron' },
-    { name: 'Top block, stamp', study: 4, variant: 'explorer2-study' },
-    { name: 'Top block, plate cards', study: 14, variant: 'explorer2-study' },
-    { name: 'Top block, one card', study: 16, variant: 'explorer2-study' },
-    { name: 'Top block, buttons row', study: 18, variant: 'explorer2-study' },
+    { hidden: true, name: 'Pro, story card', variant: 'explorer2-pro-story' },
+    { hidden: true, name: 'Pro, wide', variant: 'explorer2-pro-wide' },
+    { hidden: true, name: 'explorer2 Tron', variant: 'explorer2-tron' },
+    { hidden: true, name: 'Top block, stamp', study: 4, variant: 'explorer2-study' },
+    { hidden: true, name: 'Top block, plate cards', study: 14, variant: 'explorer2-study' },
+    { hidden: true, name: 'Top block, one card', study: 16, variant: 'explorer2-study' },
+    { hidden: true, name: 'Top block, buttons row', study: 18, variant: 'explorer2-study' },
+    { name: 'Top block, buttons row, rimmed head', study: 21, variant: 'explorer2-study' },
+    { hidden: true, name: 'Top block, buttons row, tinted head', study: 20, variant: 'explorer2-study' },
 ];
 
 const SET_ASIDE: readonly LayoutEntry[] = [
@@ -54,21 +56,18 @@ const SET_ASIDE: readonly LayoutEntry[] = [
     { name: 'Middle', variant: 'middle' },
 ];
 
-type LayoutEntry = { name: string; variant: HeaderVariant; study?: number };
+type LayoutEntry = { name: string; variant: HeaderVariant; study?: number; hidden?: boolean };
 
 export type NumberedLayout = LayoutEntry & { number: number; hidden: boolean };
 
 export const LAYOUTS: readonly NumberedLayout[] = [
-    ...COMPARED.map(layout => ({ ...layout, hidden: false })),
+    ...COMPARED.map(layout => ({ ...layout, hidden: layout.hidden ?? false })),
     ...SET_ASIDE.map(layout => ({ ...layout, hidden: true })),
 ].map((layout, index) => ({ ...layout, number: index + 1 }));
 
-/** The stops the pill after the logo steps through: the layouts still compared. */
-export const STUDY_STOPS: readonly NumberedLayout[] = LAYOUTS.filter(layout => !layout.hidden);
-
-/** Layout 13's layouts the review still compares, by the number each was reviewed under. */
-export const SHOWN_STUDIES: readonly number[] = STUDY_STOPS.flatMap(layout =>
-    layout.study === undefined ? [] : [layout.study],
+/** Layout 13's layouts the review still shows, by the number each was reviewed under. */
+export const SHOWN_STUDIES: readonly number[] = LAYOUTS.flatMap(({ hidden, study }) =>
+    hidden || study === undefined ? [] : [study],
 );
 
 /**
@@ -92,7 +91,7 @@ export function isExplorer2Pro(variant: HeaderVariant): boolean {
 }
 
 /**
- * Layouts 8 to 12: Fees and compute folds, and the page's tabs, under explorer2's names, start with a Summary tab for
+ * Layouts 8 to 12: Transaction details folds, and the page's tabs, under explorer2's names, start with a Summary tab for
  * the head. 8 and 9 let the card tell what happened.
  */
 export function isExplorer2Story(variant: HeaderVariant): boolean {
@@ -121,7 +120,7 @@ export function hasHero(variant: HeaderVariant): boolean {
 
 /**
  * The layouts made of explorer2's parts: the answer as a disclosure under sentence-case labels, Inspect beside the
- * receipt's buttons, and the fee kept for Fees and compute.
+ * receipt's buttons, and the fee kept for Transaction details.
  */
 export function hasExplorer2Parts(variant: HeaderVariant): boolean {
     return isExplorer2Pro(variant) || variant === 'explorer2-page';
@@ -133,13 +132,13 @@ export function hasExplorer2Card(variant: HeaderVariant): boolean {
 }
 
 /** Which of layout 13's layouts is shown, by the number it was reviewed under. */
-export const topStudyAtom = atomWithStorage<number>('hoo-1701:top-study', 1);
+export const topStudyAtom = atomWithStorage<number>('hoo-1701:top-study:2', 21);
 
-// Layout 1, the first compared, until the menu or the pill picks another. The tests keep the current header, which
-// they were written for.
+// The layout the review settled on, until the menu or a link picks another; the keys end in 2 so a browser that stored a
+// layout since set aside opens on it too. The tests keep the current header, which they were written for.
 export const headerVariantAtom = atomWithStorage<HeaderVariant>(
-    'hoo-1701:header-variant',
-    process.env['VITEST'] ? 'current' : 'explorer2-pro-story',
+    'hoo-1701:header-variant:2',
+    process.env['VITEST'] ? 'current' : 'explorer2-study',
 );
 
 export function useHeaderVariant(): HeaderVariant {
@@ -160,14 +159,41 @@ export function useHeaderMemo(): boolean {
     return useAtomValue(headerMemoAtom);
 }
 
-/** REVIEW(HOO-1701): 13.18 and 13.19 put Explain it in the head's line, with its answer in purple. */
+/**
+ * REVIEW(HOO-1701): whether the Accounts and Tokens cards list only the rows whose balance changed, as explorer2 does,
+ * the rest behind a button.
+ */
+export const foldUnchangedAtom = atomWithStorage<boolean>('hoo-1701:fold-unchanged', false);
+
+/** REVIEW(HOO-1701): whether the SOL and token balance changes stand as two blocks of their own after the header. */
+export const balanceBlocksAtom = atomWithStorage<boolean>('hoo-1701:balance-blocks', false);
+
+/** REVIEW(HOO-1701): layout 8's motions, compared: the intents falling as pixels while the model writes, on or off. */
+export const pixelLettersAtom = atomWithStorage<boolean>('hoo-1701:pixel-letters', true);
+
+/**
+ * REVIEW(HOO-1701): how the answer's ground comes. `noise` is the one kept: no wave, the ground fades in and specks of
+ * its grain twinkle while the model writes. The smooth wave and the one built of pixels are the ones it was picked
+ * over; they go before the external PR.
+ */
+export type WaveLook = 'smooth' | 'pixels' | 'noise';
+export const waveLookAtom = atomWithStorage<WaveLook>('hoo-1701:wave-look', 'noise');
+
+/** REVIEW(HOO-1701): 13.18, 13.19 and 13.20 put Explain it in the head's line, with its answer in purple. */
 export function hasExplainInHead(variant: HeaderVariant, study: number): boolean {
-    return variant === 'explorer2-study' && (study === 18 || study === 19);
+    return variant === 'explorer2-study' && [18, 19, 20, 21].includes(study);
 }
 
-/** REVIEW(HOO-1701): 13.16, 13.18 and 13.19 set Inspect, the raw data and the receipt as icons until `md`. */
+/** REVIEW(HOO-1701): 13.16, 13.18, 13.19 and 13.20 say how settled it is in Transaction details, not after the status. */
+export function hasConfirmationInFees(variant: HeaderVariant, study: number): boolean {
+    return variant === 'explorer2-study' && [16, 18, 19, 20, 21].includes(study);
+}
+
+/** REVIEW(HOO-1701): 13.16, 13.18, 13.19 and 13.20 set Inspect, the raw data and the receipt as icons until `md`. */
 export function hasIconButtonsOnPhone(variant: HeaderVariant, study: number): boolean {
-    return variant === 'explorer2-study' && (study === 16 || study === 18 || study === 19);
+    // Layouts 3, 4 and 5 take 7's buttons (18's) too.
+    if (variant === 'explorer2-tron') return true;
+    return variant === 'explorer2-study' && [4, 14, 16, 18, 19, 20, 21].includes(study);
 }
 
 /** Which of layout 13's layouts is shown. */
@@ -181,7 +207,7 @@ const ALL_FACTS: readonly HeaderFact[] = ['status', 'signature', 'slot', 'fee', 
 
 /**
  * What the page header already says, so the Summary leaves it out. The middle and the explorer2 layouts show the
- * facts and the status; explorer2 Pro and explorer2 page all but the fee, which their Fees and compute card keeps; the
+ * facts and the status; explorer2 Pro and explorer2 page all but the fee, which their Transaction details card keeps; the
  * current one, framed or not, says only that the transaction failed.
  */
 export function getFactsInHeader(variant: HeaderVariant, failed: boolean): ReadonlySet<HeaderFact> {

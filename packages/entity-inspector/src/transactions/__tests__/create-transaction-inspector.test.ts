@@ -16,7 +16,10 @@ const PROBE = {
     slot: 123,
     transaction: {
         message: {
-            accountKeys: ['signer-address', 'program-address'],
+            accountKeys: [
+                '7UX2i7SucgLMQcfZ75s3VXmZZY4YRUyJN9X1RgfMoDUi',
+                '9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin',
+            ],
             header: { numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1, numRequiredSignatures: 1 },
             instructions: [{ accounts: [0], data: '3Bxs', programIdIndex: 1 }],
             recentBlockhash: 'GHtXQBbU',

@@ -34,10 +34,15 @@
 }
 /* its rim stays an even hair: no bright corner at the top right */
 
+/* REVIEW(HOO-1701): layout 1's card keeps its small type at least as large as on a 577px window (sm), 16px. */
+.textFloor {
+    --text-floor: 16px;
+}
+
 /* REVIEW(HOO-1701): layout 3 sets the coin's name on a line of its own, under the figure, as large as before. */
 .unitLine {
     margin: calc(3.6 * var(--u)) 0 0;
-    font-size: max(11px, calc(4.6 * var(--corner-u, var(--u))));
+    font-size: max(var(--text-floor, 11px), calc(4.6 * var(--corner-u, var(--u))));
     line-height: 1.2;
     text-align: center;
     text-box: trim-both cap alphabetic;
@@ -49,7 +54,9 @@
 .cornersFixed {
     --corner-u: 3.2px;
 }
-.landscape .card::after {
+/* REVIEW(HOO-1701): the story's card (layouts 1 and 2) keeps a quiet rim, its top right corner as calm as the rest. */
+.landscape .card::after,
+.calmRim .card::after {
     background: linear-gradient(
         215deg,
         rgb(255 255 255 / 0.2),
@@ -114,7 +121,7 @@
     display: flex;
     flex-direction: column;
     margin: 0;
-    font-size: max(11px, calc(4.6 * var(--corner-u, var(--u))));
+    font-size: max(var(--text-floor, 11px), calc(4.6 * var(--corner-u, var(--u))));
     line-height: 1.22;
     letter-spacing: -0.01em;
 }
@@ -206,7 +213,7 @@
 }
 .storySub {
     margin-top: calc(2.6 * var(--u));
-    font-size: max(11px, calc(4.6 * var(--u)));
+    font-size: max(var(--text-floor, 11px), calc(4.6 * var(--u)));
 }
 .storyLine + .storySub {
     margin-top: calc(4.4 * var(--u));
@@ -226,7 +233,7 @@
     flex-direction: column;
     min-width: 0;
     margin: 0;
-    font-size: max(11px, calc(4.6 * var(--corner-u, var(--u))));
+    font-size: max(var(--text-floor, 11px), calc(4.6 * var(--corner-u, var(--u))));
     line-height: 1.22;
     letter-spacing: -0.01em;
     white-space: nowrap;

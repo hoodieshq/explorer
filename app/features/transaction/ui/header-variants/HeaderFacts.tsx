@@ -33,7 +33,7 @@ export type HeaderFactsData = {
  * are any, close the block in a row of their own. `sheet` sits at the foot of a framed header and draws only the line
  * above it; `box` is a block of its own, framed and rounded as the page's cards. `column` is a card with the Summary
  * card's fill, padding and labels, every fact a row of it with the label beside the value. `card` fills a card of its
- * own, edge to edge. With `withFee` off the fee is left to Fees and compute, and the others share its room.
+ * own, edge to edge. With `withFee` off the fee is left to Transaction details, and the others share its room.
  */
 export function HeaderFacts({
     facts,
