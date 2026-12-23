@@ -52,8 +52,9 @@ export function CodamaAccountCard({ account, idls }: { account: Account; idls: r
 
     useEffect(() => {
         if (decoded?.kind === 'failed' && decoded.errors.length > 0) {
+            // `sentry: 'always'` because this runs client-side, where `sentry: true` would report nowhere.
             Logger.error(new Error('[account:codama] Failed to decode account data', { cause: decoded.errors[0] }), {
-                sentry: true,
+                sentry: 'always',
                 sentryExtras: { programAddress: account.owner.toString() },
             });
         }

@@ -2,9 +2,10 @@ import { normalizeAnchorIdl } from '@entities/idl/model/normalize-anchor-idl';
 import { PublicKey } from '@solana/web3.js';
 import { render, screen } from '@testing-library/react';
 import type { RootNode } from 'codama';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Account } from '@/app/providers/accounts';
+import { Logger } from '@/app/shared/lib/logger';
 
 import { CodamaAccountCard } from '../CodamaAccountCard';
 
@@ -42,6 +43,14 @@ function counterAccountData(count: bigint): Uint8Array {
     return new Uint8Array([...discriminator, ...countBytes]);
 }
 
+// Correct Counter discriminator with a truncated u64 body: identification matches the account, but the
+// codec throws decoding the body, so decode reports an error (not a plain discriminator miss).
+function counterUndecodableBody(): Uint8Array {
+    const accountNode = (root as any).program.accounts.find((a: any) => a.name === 'counter');
+    const discriminator = hexToBytes(accountNode.data.fields[0].defaultValue.data);
+    return new Uint8Array([...discriminator, 0, 0, 0]);
+}
+
 function accountWith(raw: Uint8Array | undefined, lamports: number | undefined): Account {
     return {
         data: { raw },
@@ -53,6 +62,8 @@ function accountWith(raw: Uint8Array | undefined, lamports: number | undefined):
 }
 
 describe('CodamaAccountCard', () => {
+    afterEach(() => vi.restoreAllMocks());
+
     it('should render the decoded rows and a program-qualified title', () => {
         render(<CodamaAccountCard account={accountWith(counterAccountData(42n), 1)} idls={[root]} />);
 
@@ -79,6 +90,18 @@ describe('CodamaAccountCard', () => {
         expect(
             screen.getByText('Failed to decode account data according to the program interface'),
         ).toBeInTheDocument();
+    });
+
+    it('should report a decode failure to Sentry when the body is undecodable', () => {
+        const errorSpy = vi.spyOn(Logger, 'error').mockImplementation(() => {});
+
+        render(<CodamaAccountCard account={accountWith(counterUndecodableBody(), 1)} idls={[root]} />);
+
+        expect(
+            screen.getByText('Failed to decode account data according to the program interface'),
+        ).toBeInTheDocument();
+        expect(errorSpy).toHaveBeenCalledTimes(1);
+        expect(errorSpy).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ sentry: 'always' }));
     });
 
     it('should fall through to the next IDL when an earlier one cannot decode the account', () => {
