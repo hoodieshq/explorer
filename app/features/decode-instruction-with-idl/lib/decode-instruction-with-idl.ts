@@ -38,7 +38,8 @@ export function decodeInstructionWithIdl(ix: TransactionInstruction, idl: unknow
             return parseInstruction(root, kitIx) ?? undefined;
         } catch (error) {
             Logger.error(new Error('Codama parseInstruction failed', { cause: error }), {
-                sentry: true,
+                sentry: 'always',
+                sentryExtras: { programAddress: kitIx.programAddress },
             });
             return undefined;
         }
@@ -76,8 +77,12 @@ export function decodeInstructionWithIdl(ix: TransactionInstruction, idl: unknow
         const root = rootNodeFromAnchor(idl as Parameters<typeof rootNodeFromAnchor>[0]) as unknown as RootNode;
         const decode = codamaDecode(root);
         if (decode.kind !== 'unknown') return decode;
-    } catch {
-        // ignore — nothing could decode it
+    } catch (error) {
+        // A throw here (vs a graceful miss) is a real conversion/decode bug, not just an undecodable IDL.
+        Logger.error(new Error('[decode-instruction-with-idl] rootNodeFromAnchor fallback threw', { cause: error }), {
+            sentry: 'always',
+            sentryExtras: { programAddress: kitIx.programAddress },
+        });
     }
 
     return { kind: 'unknown' };
@@ -90,7 +95,12 @@ export function safeDecodeInstructionWithIdl(
 ): IdlInstructionDecode {
     try {
         return decodeInstructionWithIdl(ix, idl, url);
-    } catch {
+    } catch (error) {
+        // The known IDL/program mismatch already reported via Logger.panic before throwing; anything else
+        // here is an unexpected decode bug worth surfacing rather than hiding as a plain miss.
+        Logger.error(new Error('[decode-instruction-with-idl] decode threw unexpectedly', { cause: error }), {
+            sentry: 'always',
+        });
         return { kind: 'unknown' };
     }
 }

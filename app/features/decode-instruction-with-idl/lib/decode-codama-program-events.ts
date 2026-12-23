@@ -29,8 +29,12 @@ export function decodeCodamaProgramEvents(eventPayloads: ProgramEventPayload[], 
         // only `Program data:` lines are events by construction — a `Program log:` miss is just a log line
         if (kind !== 'data') return [];
         // Surface a real decode failure the way the old anchor event path did, but keep the raw bytes.
+        // `sentry: 'always'` because this runs client-side, where `sentry: true` would report nowhere.
         if (decoded.errors.length) {
-            Logger.error(new Error('[events:codama] Failed to decode program event', { cause: decoded.errors[0] }));
+            Logger.error(new Error('[events:codama] Failed to decode program event', { cause: decoded.errors[0] }), {
+                sentry: 'always',
+                sentryExtras: { programAddress: root.program?.publicKey },
+            });
         }
         return [{ data: bytes, kind: 'unknown' }];
     });

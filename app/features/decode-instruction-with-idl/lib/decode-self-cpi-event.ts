@@ -17,9 +17,13 @@ export function decodeSelfCpiEvent(data: Uint8Array, root: RootNode): SelfCpiEve
     const decoded = decodeEventWithIdl(root, data.slice(8));
     if (decoded.kind === 'unknown') {
         // This instruction is an emit_cpi event by construction, so a decode miss is a real failure —
-        // log it like the old anchor emit_cpi path instead of silently dropping the event.
+        // log it like the old anchor emit_cpi path instead of silently dropping the event. `sentry: 'always'`
+        // because this runs client-side, where `sentry: true` would report nowhere.
         if (decoded.errors.length) {
-            Logger.error(new Error('[events:self-cpi] Failed to decode emit_cpi event', { cause: decoded.errors[0] }));
+            Logger.error(new Error('[events:self-cpi] Failed to decode emit_cpi event', { cause: decoded.errors[0] }), {
+                sentry: 'always',
+                sentryExtras: { programName: root.program?.name },
+            });
         }
         return undefined;
     }

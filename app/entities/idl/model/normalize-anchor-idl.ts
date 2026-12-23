@@ -22,7 +22,10 @@ export function normalizeAnchorIdl(idl: unknown, programAddress?: string): Suppo
 
     const [error, converted] = convertToCodama(withAddress as Parameters<typeof convertToCodama>[0]);
     if (error || !converted) {
-        Logger.error(new Error('[idl] Failed to convert legacy IDL to Codama', { cause: error }), { programAddress });
+        Logger.error(new Error('[idl] Failed to convert legacy IDL to Codama', { cause: error }), {
+            sentry: 'always',
+            sentryExtras: { programAddress },
+        });
         // Conversion failed, but the published IDL is still valid on-chain data — keep it as the raw Anchor
         // IDL so RAW, Download, and the program name keep working.
         return idl as SupportedIdl;
