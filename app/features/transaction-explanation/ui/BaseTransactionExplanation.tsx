@@ -7,7 +7,9 @@ import { pluralUnits } from '@utils/index';
 import { cva } from 'class-variance-authority';
 import type { ReactNode } from 'react';
 
+import { cn } from '@/app/components/shared/utils';
 import { SOL_SYMBOL } from '@/app/shared/lib/sol-symbol';
+import { ROW_PADDING } from '@/app/shared/ui/spacing';
 import getInstructionCardScrollAnchorId from '@/app/utils/get-instruction-card-scroll-anchor-id';
 
 import type { UnavailableReason } from '../api/fetch-explanation';
@@ -59,7 +61,11 @@ export function BaseTransactionExplanation({ state, isOpen, panelId, instruction
                 {state.status !== 'idle' && state.status !== 'waiting' && (
                     <section
                         aria-label="Explanation"
-                        className="flex flex-col gap-3 rounded-lg border border-solid border-[#7d55d9] bg-outer-space-900 p-4"
+                        className={cn(
+                            // The padding and the gaps are those of the intent list, which ends the same Summary card.
+                            'flex flex-col gap-2.5 rounded-lg border border-solid border-[#7d55d9] bg-outer-space-900',
+                            ROW_PADDING,
+                        )}
                     >
                         <Content state={state} instructionCount={instructionCount} onRetry={onRetry} />
                     </section>
@@ -104,7 +110,7 @@ function StatusRow({ text, children }: { text: string; children?: ReactNode }) {
     return (
         // The height of a `sm` button, so the text does not move when the button disappears
         <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
-            <span className="flex items-center gap-2 text-white">
+            <span className="flex items-center gap-2 text-sm text-white">
                 <ExplainIcon size={14} className="shrink-0 text-[#a98bf0]" />
                 {text}
             </span>
@@ -129,42 +135,43 @@ function ExplanationText({ explanation }: { explanation: Explanation }) {
     const title = KIND_TITLE[explanation.kind];
     return (
         <>
-            <div>
-                {title && <div className="text-sm text-outer-space-300">{title}</div>}
-                <div className="m-0 text-base text-white">
+            {title && <div className="text-sm font-medium text-white">{title}</div>}
+            {/* The title names all of the text, so the gaps inside the text are smaller than the gap under the title. */}
+            <div className="flex flex-col gap-2 text-sm leading-normal text-white [overflow-wrap:anywhere]">
+                <div>
                     <Segments segments={headline} />
                 </div>
+                {failure && (
+                    <div className="text-destructive">
+                        <Segments segments={failure} isFailure />
+                    </div>
+                )}
+                {steps.length > 0 && (
+                    <ul className="m-0 flex list-disc flex-col gap-2 pl-4">
+                        {steps.map((step, index) => (
+                            // The steps of one answer never reorder, and two steps can hold the same text.
+                            <li key={index}>
+                                <Segments segments={step.segments} />{' '}
+                                {step.instructions.map(number => (
+                                    <a
+                                        key={number}
+                                        className="ml-1"
+                                        href={`#${getInstructionCardScrollAnchorId([number])}`}
+                                    >
+                                        #{number}
+                                    </a>
+                                ))}
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {note && (
+                    <div>
+                        <Segments segments={note} />
+                    </div>
+                )}
             </div>
-            {failure && (
-                <div className="m-0 text-destructive">
-                    <Segments segments={failure} isFailure />
-                </div>
-            )}
-            {steps.length > 0 && (
-                <ul className="m-0 flex list-disc flex-col gap-1 pl-4">
-                    {steps.map((step, index) => (
-                        // The steps of one answer never reorder, and two steps can hold the same text.
-                        <li key={index}>
-                            <Segments segments={step.segments} />{' '}
-                            {step.instructions.map(number => (
-                                <a
-                                    key={number}
-                                    className="ml-1"
-                                    href={`#${getInstructionCardScrollAnchorId([number])}`}
-                                >
-                                    #{number}
-                                </a>
-                            ))}
-                        </li>
-                    ))}
-                </ul>
-            )}
-            {note && (
-                <div className="m-0 text-sm text-outer-space-300">
-                    <Segments segments={note} />
-                </div>
-            )}
-            <p className="m-0 text-sm text-outer-space-300">
+            <p className="m-0 text-xs text-outer-space-300">
                 AI-generated from on-chain data. Check it against the details below.
             </p>
         </>
@@ -183,8 +190,7 @@ function Segments({ segments, isFailure = false }: { segments: Segment[]; isFail
             <span key={index}>
                 {amount.asset === 'sol' ? (
                     <>
-                        <strong className="font-semibold text-white">{formatUiAmount(amount.amount)}</strong>{' '}
-                        {SOL_SYMBOL}
+                        <span className="font-mono">{formatUiAmount(amount.amount)}</span> {SOL_SYMBOL}
                     </>
                 ) : (
                     <ExplanationTokenAmount amount={amount.amount} mint={amount.mint} isInFailure={isFailure} />

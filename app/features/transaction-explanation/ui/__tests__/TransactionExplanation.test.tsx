@@ -250,7 +250,7 @@ describe('TransactionExplanation', () => {
 
         await userEvent.click(screen.getByRole('button', { name: 'Explain' }));
 
-        expect(await screen.findByText(shown, { selector: 'strong' })).toBeInTheDocument();
+        expect(await screen.findByText(shown, { selector: 'span' })).toBeInTheDocument();
     });
 
     it('should fetch the token label of every address on the card', async () => {
