@@ -130,9 +130,7 @@ function ExplanationText({ explanation }: { explanation: Explanation }) {
     return (
         <>
             <div>
-                {title && (
-                    <div className="text-xs font-semibold uppercase tracking-wide text-outer-space-300">{title}</div>
-                )}
+                {title && <div className="text-sm text-outer-space-300">{title}</div>}
                 <div className="m-0 text-base text-white">
                     <Segments segments={headline} />
                 </div>
