@@ -4,7 +4,7 @@
 
 ## Reader flow
 
-A card above the Summary card shows one button. The card renders only when all of these hold:
+The Summary card has an Explain button before the other actions in its header. A press opens a panel, the explanation card, between that header and the rows. The next press folds the panel and keeps the answer. The button and the panel render only when all of these hold:
 
 - `NEXT_PUBLIC_TRANSACTION_EXPLANATION_ENABLED` is on
 - `NEXT_PUBLIC_BOTID_ENABLED` is on, because the route refuses a request without a BotID challenge result
@@ -13,12 +13,10 @@ A card above the Summary card shows one button. The card renders only when all o
 
 ```
 Before the click
-┌──────────────────────────────────────────────────────────────────────────────┐
-│ ϟ Explain this transaction                                       [ Explain ] │
-└──────────────────────────────────────────────────────────────────────────────┘
+  Summary                       [ Explain ] [ View Receipt ] [ Inspect ] [ … ]
 
 Loading: the count of top-level instructions comes from the page
-│ ϟ Reading 7 instructions…                                                    │
+│ ▤ Reading 7 instructions…                                                    │
 
 Ready: the Solscan example; each #n is its real instruction number
 ┌──────────────────────────────────────────────────────────────────────────────┐
@@ -187,7 +185,7 @@ type Segment =
     | { type: "amount"; amount: Amount };
 
 type Explanation<S> = {
-    kind: "swap" | "transfer" | "stake" | "vote" | "mint" | "deploy" | "other"; // selects the title of the card
+    kind: "swap" | "transfer" | "stake" | "vote" | "mint" | "deploy" | "other"; // selects the title of the card; "other" has none
     headline: S[];
     steps: { segments: S[]; instructions: number[] }[]; // each instruction except routine setup; one step can hold several instructions
     note: S[] | null; // one sentence about setup, such as a nonce advance
@@ -328,13 +326,14 @@ app/features/transaction-explanation/
     api/model-provider.ts                   generateExplanation(), the provider URL and errors; server-only
     api/lookup-names.ts                     the token symbols and the error name; server-only
     api/fetch-explanation.ts                the browser request; maps each response to a card state
-    ui/BaseTransactionExplanation.tsx       the five states, with a story
-    ui/TransactionExplanation.tsx           fetches on click, sends the GA4 events
+    model/use-transaction-explanation.ts    fetches on click, sends the GA4 events, holds the state of the button and the panel
+    ui/BaseExplainButton.tsx                the button that opens and folds the panel, with a story
+    ui/BaseTransactionExplanation.tsx       the panel: loading, ready and unavailable, with a story
 app/entities/untrusted-text/                                    the parsers of text whose author is unknown; server-only
 app/shared/lib/analytics/transaction-explanation.ts             the three GA4 events
 app/api/transaction-explanation/[version]/[cluster]/[signature]/route.ts
 app/features/transaction/lib/token-balance-rows.ts              generateTokenBalanceRows calls @explorer/utils
-app/tx/[signature]/page-client.tsx         renders the card above SummaryCard
+app/features/transaction/ui/SummaryCard.tsx                     renders the button in its header and the panel under it
 config/bot-response.mjs                    BOT_RESPONSE, read by the middleware, the route and the browser
 app/entity-inspector/server.ts             getTransactionInspector(), and the inspector set-up that /mcp shares
 .env.example                               the TRANSACTION_EXPLANATION variables
