@@ -290,8 +290,25 @@ describe('TransactionExplanation', () => {
         });
     });
 
-    it('should send a second request on Retry after a failure that it can pass', async () => {
-        mocks.fetch.mockResolvedValueOnce(new Response('', { status: 503 }));
+    it.each([
+        ['an outdated page', 410, 'This page is out of date. Reload the page to explain this transaction.'],
+        ['a refused browser', 401, 'The Explorer could not verify this browser, so it cannot explain the transaction.'],
+    ])('should say what happened for %s, with no Retry', async (_case, status, text) => {
+        mocks.fetch.mockResolvedValue(new Response('', { status }));
+        arrange();
+
+        await userEvent.click(screen.getByRole('button', { name: 'Explain' }));
+
+        expect(await screen.findByText(text)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    });
+
+    it.each([
+        ['a failed function', () => new Response('', { status: 503 })],
+        ['a pause', () => Response.json({ status: 'paused' })],
+        ['a rate limit', () => new Response('', { status: 429 })],
+    ])('should send a second request on Retry after %s', async (_case, respond) => {
+        mocks.fetch.mockResolvedValueOnce(respond());
         arrange();
         await userEvent.click(screen.getByRole('button', { name: 'Explain' }));
         respondWith({ status: 'too-large' });
@@ -302,14 +319,13 @@ describe('TransactionExplanation', () => {
         expect(mocks.fetch).toHaveBeenCalledTimes(2);
     });
 
-    it('should offer no retry when the feature is paused', async () => {
+    it('should say that the feature is paused', async () => {
         respondWith({ status: 'paused' });
         arrange();
 
         await userEvent.click(screen.getByRole('button', { name: 'Explain' }));
 
         expect(await screen.findByText('Explanations are paused. Try again later.')).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     });
 
     it('should offer Explain for a version 1 transaction', () => {

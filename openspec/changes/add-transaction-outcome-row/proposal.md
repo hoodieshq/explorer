@@ -23,7 +23,7 @@ Code facts were read at `fc1390db9`.
 - `Address` with `fetchTokenLabelInfo` reads the name of a mint through `useTokenInfo`, which requests the token list with `includeOnChainFallback: false`. `useTokenInfos` of the Tokens card requests `includeOnChainFallback: true`, so the unit after a balance in that card can come from Metaplex metadata, which the update authority of the mint writes.
 - The receipt feature, which `SummaryCard` links through `ViewReceiptButton`, states the sender, the receiver and the amount of a transfer from the parsed instructions. `isJitoTransfer` removes a Jito tip from the transfers.
 - `app/@analytics/default.tsx` calls `gtag('config', id)`. GA4 then sends a `page_view` with the page URL, and the URL of a transaction page holds the signature.
-- `SummaryCard` renders for every transaction version. `@explorer/entity-inspector`, which fetches and decodes the transaction for the model card, reads the legacy version, version 0 and version 1.
+- `SummaryCard` renders for every transaction version. `@explorer/entity-inspector`, which fetches and decodes the transaction for the model card, reads the legacy version, version 0 and version 1 at that commit. `baee7bb59` added version 2.
 
 ### Measured
 
@@ -104,7 +104,7 @@ unknown           nothing                                 no row
 - Each instruction of a `calls` outcome holds the name that `useTransactionInstructionNames` returns, or the address of its program when no name source resolves a name.
 - The subject is the first signer whose balance changed. The fee payer is the first signer, so the subject is the fee payer for 398 of the 404 sampled transactions with a balance change. The sentence names the subject when the subject is not the fee payer.
 - A `balance-change` outcome also lists the instructions, so the program states the action: `Paid ◎0.000042665, received 270.363287 ANSEM. Pump.fun AMM: Buy`. The sentence shows `ANSEM` when the token list holds the mint, and the address of the mint when it does not.
-- `program-error-named` takes the name and the message from the AnchorError log line. Without that line the cause takes the name from the IDL of the failed program.
+- `program-error-named` takes the name and the message from the AnchorError log line of the failed program. Without that line the cause takes the name from the IDL of the failed program.
 - The failed program is the program of the first `Program <address> failed` log line: the invocation of `parseProgramLogs` that holds the first `failed` entry. Without that line the row states no name from an IDL. The top-level program was not the failed program for 9 of 159 sampled custom codes.
 - Every sentence holds only values from the transaction, the IDL, the token list and `instructionErrorMessage`.
 - The GA4 event holds one class per outcome, derived from the kind: the four causes, `paid-and-received`, `paid`, `received`, `calls-named` when at least one instruction holds a name, `calls-unnamed`, and `unknown`.
@@ -169,7 +169,7 @@ Wrong or partial output that remains possible:
 
 Code:
 
-- `generateTokenBalanceRows` moves from `TokenBalancesCard.tsx` to `app/features/transaction/lib`, so the pure function of this change does not import a component file. Its four callers, in `TokenBalancesCard.tsx`, `page-client.tsx`, `SimulationCard.tsx` and `InspectorPage.tsx`, keep their behavior.
+- `generateTokenBalanceRows` moves from `TokenBalancesCard.tsx` to `app/features/transaction/lib`, so the pure function of this change does not import a component file. Its callers in `TokenBalancesCard.tsx`, `page-client.tsx` and `InspectorPage.tsx` keep their behavior.
 - A mint with a scaled UI amount needs the multiplier of `useScaledUiAmountMultiplier` on the row's amount, as `TokenBalanceRow` applies it.
 - `getTransactionErrorReason` in `SummaryCard.tsx` is deleted. Its `InsufficientFundsForRent` link moves to the `transaction-error` sentence.
 - The IDL of the failed program is fetched through `useProgramIdlNames`. `useTransactionInstructionNames` calls it only for a program that no other name source names, so a failed program with another name source costs one more IDL fetch. A failed program that is not a top-level program costs one more.

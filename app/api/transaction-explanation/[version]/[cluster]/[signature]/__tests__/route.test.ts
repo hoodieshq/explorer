@@ -1,5 +1,5 @@
 import { gen } from '@__fixtures__/gen';
-import { explainTransaction, getExplanationVersion } from '@features/transaction-explanation/server';
+import { explainTransaction, getExplanationVersion, MODEL_TIMEOUT_MS } from '@features/transaction-explanation/server';
 import { Cluster } from '@utils/cluster';
 import { checkBotId } from 'botid/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reported } from '@/app/__tests__/rpc-errors';
 import { Logger } from '@/app/shared/lib/logger';
 
-import { GET } from '../route';
+import { GET, maxDuration } from '../route';
 
 const inspectTransaction = vi.fn();
 
@@ -69,6 +69,25 @@ describe('GET /api/transaction-explanation/[version]/[cluster]/[signature]', () 
         vi.clearAllMocks();
     });
 
+    it('should let the function run longer than the time limits of its steps', () => {
+        const transactionFetchMs = 5000;
+        const idlFetchMs = 5000;
+        const nameLookupMs = 5000;
+
+        expect(maxDuration * 1000).toBeGreaterThan(transactionFetchMs + idlFetchMs + nameLookupMs + MODEL_TIMEOUT_MS);
+    });
+
+    it('should explain the requested transaction and no other', async () => {
+        const inspected = { balanceChanges: [], payload: {} };
+        inspectTransaction.mockResolvedValue(inspected);
+
+        await get();
+
+        expect(inspectTransaction).toHaveBeenCalledWith(SIGNATURE, 'mainnet-beta');
+        expect(vi.mocked(explainTransaction).mock.calls[0]?.[0]).toEqual({ cluster: Cluster.Mainnet, model: MODEL });
+        expect(vi.mocked(explainTransaction).mock.calls[0]?.[1]).toBe(inspected);
+    });
+
     it('should answer a valid explanation with a one-year browser and shared cache, the signature tag and no CORS header', async () => {
         const response = await get();
 
@@ -77,7 +96,6 @@ describe('GET /api/transaction-explanation/[version]/[cluster]/[signature]', () 
         expect(response.headers.get('Cache-Control')).toBe('public, max-age=31536000, s-maxage=31536000');
         expect(response.headers.get('Vercel-Cache-Tag')).toBe(SIGNATURE);
         expect(response.headers.has('Access-Control-Allow-Origin')).toBe(false);
-        expect(explainTransaction).toHaveBeenCalledWith({ cluster: Cluster.Mainnet, model: MODEL }, expect.anything());
     });
 
     it('should answer 404 and report nothing when the feature is off', async () => {
@@ -135,7 +153,6 @@ describe('GET /api/transaction-explanation/[version]/[cluster]/[signature]', () 
             () => vi.mocked(checkBotId).mockResolvedValue({ ...HUMAN, isVerifiedBot: true } as never),
             undefined,
         ],
-        ['cannot be checked', () => vi.mocked(checkBotId).mockRejectedValue(new SyntaxError('not JSON')), undefined],
     ])('should refuse a request that %s, before it fetches the transaction', async (_name, arrange, headers) => {
         arrange();
 
@@ -152,6 +169,27 @@ describe('GET /api/transaction-explanation/[version]/[cluster]/[signature]', () 
         expect(response.status).toBe(404);
         expect(response.headers.get('Cache-Control')).toContain('no-store');
         expect(explainTransaction).not.toHaveBeenCalled();
+        expect(vi.mocked(Logger.warn).mock.calls).toEqual([
+            [expect.any(String), reported({ kind: 'transaction-not-found', signature: SIGNATURE })],
+        ]);
+    });
+
+    it('should report a transaction that the inspector cannot read apart from a failed fetch, with the call site', async () => {
+        const error = new TypeError('Cannot read https://key.rpc.address');
+        inspectTransaction.mockRejectedValue(error);
+
+        expect((await get()).status).toBe(502);
+        expect(vi.mocked(Logger.warn).mock.calls).toEqual([
+            [
+                expect.any(String),
+                reported({
+                    error: { message: 'Cannot read <omitted>', name: 'TypeError' },
+                    kind: 'transaction-read',
+                    stack: expect.stringContaining('route.test.ts'),
+                }),
+            ],
+        ]);
+        expect(JSON.stringify(vi.mocked(Logger.warn).mock.calls)).not.toContain('key.rpc.address');
     });
 
     it('should answer 502 and make no model call when the transaction fetch fails', async () => {
@@ -178,52 +216,46 @@ describe('GET /api/transaction-explanation/[version]/[cluster]/[signature]', () 
         ]);
     });
 
-    it('should report a BotID check that throws', async () => {
+    it('should answer 503 before it fetches the transaction, and report it, when the BotID check throws', async () => {
         vi.mocked(checkBotId).mockRejectedValue(new SyntaxError('not JSON'));
 
-        await get();
+        expect((await get()).status).toBe(503);
+        expect(inspectTransaction).not.toHaveBeenCalled();
 
         expect(vi.mocked(Logger.warn).mock.calls).toEqual([
             [expect.any(String), reported({ kind: 'bot-check', signature: SIGNATURE })],
         ]);
     });
 
-    it('should report a failed model call with the answer of the provider and without the host in its cause', async () => {
+    it('should report a failed model call with the answer of the provider', async () => {
         const providerAnswer = { body: 'no such model', status: 404 };
-        const error = new TypeError('fetch failed', { cause: hostFailure() });
+        const error = { code: 'ENOTFOUND', message: 'fetch failed', name: 'TypeError' };
         vi.mocked(explainTransaction).mockResolvedValue({ error, kind: 'error', providerAnswer });
 
         await get();
 
-        const cause = { code: 'ENOTFOUND', message: 'fetch failed', name: 'TypeError', providerAnswer };
+        const cause = { ...error, providerAnswer };
         const [reportedError, context] = vi.mocked(Logger.panic).mock.calls[0] ?? [];
         expect(reportedError?.cause).toEqual(cause);
         expect(context).toEqual({ sentryExtras: { error: cause, signature: SIGNATURE } });
     });
 
-    it('should keep a rejected answer in the browser and shared caches for 15 minutes', async () => {
-        vi.mocked(explainTransaction).mockResolvedValue({
-            isDegraded: false,
-            kind: 'response',
-            response: { status: 'rejected' },
-        });
+    it.each(['rejected', 'too-large'] as const)(
+        'should keep a %s answer in the browser and shared caches for 15 minutes',
+        async status => {
+            vi.mocked(explainTransaction).mockResolvedValue({
+                isDegraded: false,
+                kind: 'response',
+                response: { status },
+            });
 
-        const response = await get();
+            const response = await get();
 
-        expect(response.status).toBe(200);
-        expect(await response.json()).toEqual({ status: 'rejected' });
-        expect(response.headers.get('Cache-Control')).toBe('public, max-age=900, s-maxage=900');
-    });
-
-    it('should keep a too-large answer in the browser and shared caches for one year', async () => {
-        vi.mocked(explainTransaction).mockResolvedValue({
-            isDegraded: false,
-            kind: 'response',
-            response: { status: 'too-large' },
-        });
-
-        expect((await get()).headers.get('Cache-Control')).toBe('public, max-age=31536000, s-maxage=31536000');
-    });
+            expect(response.status).toBe(200);
+            expect(await response.json()).toEqual({ status });
+            expect(response.headers.get('Cache-Control')).toBe('public, max-age=900, s-maxage=900');
+        },
+    );
 
     it('should keep a valid answer built from degraded input in the browser and shared caches for 15 minutes', async () => {
         const body = { explanation: EXPLANATION, status: 'ok' as const };
@@ -236,16 +268,12 @@ describe('GET /api/transaction-explanation/[version]/[cluster]/[signature]', () 
     });
 
     it.each([
-        [
-            '200 paused for a reached spend limit',
-            { isDegraded: true, kind: 'response', response: { status: 'paused' } },
-            200,
-        ],
+        ['200 for a reached spend limit', { kind: 'paused' }, 200],
         ['502 for a transaction without metadata', { kind: 'metadata-unavailable' }, 502],
         ['502 for a failed IDL fetch', { kind: 'idl-unavailable' }, 502],
         ['503 for an overloaded provider', { kind: 'overloaded' }, 503],
         ['504 for a timeout', { kind: 'timeout' }, 504],
-        ['500 for a provider error', { error: new Error('401'), kind: 'error' }, 500],
+        ['500 for a provider error', { error: { message: '401', name: 'Error' }, kind: 'error' }, 500],
     ] as const)('should answer %s with no-store', async (_name, result, status) => {
         vi.mocked(explainTransaction).mockResolvedValue(result);
 

@@ -7,10 +7,11 @@ import { pluralUnits } from '@utils/index';
 import { cva } from 'class-variance-authority';
 import type { ReactNode } from 'react';
 
+import { SOL_SYMBOL } from '@/app/shared/lib/sol-symbol';
 import getInstructionCardScrollAnchorId from '@/app/utils/get-instruction-card-scroll-anchor-id';
 
 import type { UnavailableReason } from '../api/fetch-explanation';
-import { type Explanation, type Segment, SOL_UNIT } from '../model/explanation';
+import type { Explanation, Segment } from '../model/explanation';
 import type { ExplanationState } from '../model/use-transaction-explanation';
 import { ExplainIcon } from './ExplainIcon';
 import { ExplanationTokenAmount } from './ExplanationTokenAmount';
@@ -42,6 +43,9 @@ const REASON_TEXT: Record<UnavailableReason, string> = {
     rejected: 'The Explorer could not explain this transaction.',
     'too-large': 'This transaction is too large to explain.',
 };
+
+// A second request can give another answer. A rejected answer stays in the browser cache, so a retry reads it again.
+const RETRYABLE_REASONS: readonly UnavailableReason[] = ['error', 'paused', 'rate-limited'];
 
 export function BaseTransactionExplanation({ state, isOpen, panelId, instructionCount, onRetry }: Props) {
     return (
@@ -84,7 +88,7 @@ function Content({ state, instructionCount, onRetry }: ContentProps) {
         case 'unavailable':
             return (
                 <StatusRow text={REASON_TEXT[state.reason]}>
-                    {state.reason === 'error' && (
+                    {RETRYABLE_REASONS.includes(state.reason) && (
                         <Button type="button" variant="outline" size="sm" onClick={onRetry}>
                             Retry
                         </Button>
@@ -181,7 +185,8 @@ function Segments({ segments, isFailure = false }: { segments: Segment[]; isFail
             <span key={index}>
                 {amount.asset === 'sol' ? (
                     <>
-                        <strong className="font-semibold text-white">{formatUiAmount(amount.amount)}</strong> {SOL_UNIT}
+                        <strong className="font-semibold text-white">{formatUiAmount(amount.amount)}</strong>{' '}
+                        {SOL_SYMBOL}
                     </>
                 ) : (
                     <ExplanationTokenAmount amount={amount.amount} mint={amount.mint} isInFailure={isFailure} />

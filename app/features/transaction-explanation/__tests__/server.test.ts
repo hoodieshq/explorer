@@ -9,8 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { connectionFailure, reported } from '@/app/__tests__/rpc-errors';
 import { Logger } from '@/app/shared/lib/logger';
 
-import { MAX_OUTPUT_TOKENS } from '../api/model-provider';
-import { STUB_MODEL } from '../env';
+import { MAX_OUTPUT_TOKENS, MODEL_TIMEOUT_MS } from '../config';
 import { explainTransaction } from '../server';
 
 vi.mock('server-only', () => ({}));
@@ -95,7 +94,11 @@ function readModelInput(): unknown {
 }
 
 function completion(content: unknown, status = 200): Response {
-    return Response.json({ choices: [{ message: { content } }] }, { status });
+    return Response.json({ choices: [{ finish_reason: 'length', message: { content } }] }, { status });
+}
+
+function unreadable(error: Error, status: number): Response {
+    return Object.assign(new Response('', { status }), { text: () => Promise.reject(error) });
 }
 
 describe('explainTransaction', () => {
@@ -112,7 +115,9 @@ describe('explainTransaction', () => {
         vi.mocked(Logger.warn).mockClear();
     });
 
-    it('should call the configured provider once with the model, the token limit and no address', async () => {
+    it('should call the configured provider once with the model, both limits and no address', async () => {
+        const { signal } = new AbortController();
+        const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(signal);
         fetchMock.mockResolvedValue(completion(`\`\`\`json\n${JSON.stringify(ANSWER)}\n\`\`\``));
 
         const result = await explainTransaction(CONTEXT, inspected());
@@ -142,26 +147,9 @@ describe('explainTransaction', () => {
         expect(init.headers.Authorization).toBe('Bearer key');
         expect(body).toMatchObject({ max_tokens: MAX_OUTPUT_TOKENS, model: MODEL, reasoning_effort: 'low' });
         expect(body.messages[1].content).not.toContain(PAYER);
-        expect(init.signal).toBeInstanceOf(AbortSignal);
+        expect(timeout).toHaveBeenLastCalledWith(MODEL_TIMEOUT_MS);
+        expect(init.signal).toBe(signal);
     });
-
-    it.each([
-        ['successful', inspected, null],
-        ['failed', failedWithCustomError, [{ text: 'Sample failure text.', type: 'text' }]],
-    ])(
-        'should answer sample text for a %s transaction with the stub, without a key or a request',
-        async (_name, build, failure) => {
-            vi.stubEnv('TRANSACTION_EXPLANATION_API_KEY', '');
-
-            const result = await explainTransaction({ ...CONTEXT, model: STUB_MODEL }, build());
-
-            expect(result).toMatchObject({
-                kind: 'response',
-                response: { explanation: { failure, steps: [{ instructions: [1] }] }, status: 'ok' },
-            });
-            expect(fetchMock).not.toHaveBeenCalled();
-        },
-    );
 
     it('should join the chat completions path to a base URL that ends in a slash', async () => {
         vi.stubEnv('TRANSACTION_EXPLANATION_API_URL', 'https://api.anthropic.com/v1/');
@@ -199,7 +187,7 @@ describe('explainTransaction', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
-    it('should log the case that rejected an answer', async () => {
+    it('should log the case, the field, and the token that rejected an answer, and why the model stopped', async () => {
         fetchMock.mockResolvedValue(
             completion(JSON.stringify({ ...ANSWER, headline: [{ index: 9, type: 'account' }] })),
         );
@@ -208,8 +196,23 @@ describe('explainTransaction', () => {
 
         expect(Logger.warn).toHaveBeenCalledWith(
             expect.any(String),
-            expect.objectContaining({ sentryExtras: expect.objectContaining({ rejectCase: 'index' }) }),
+            reported({ detail: 'account 9', finishReason: 'length', path: 'headline', rejectCase: 'index' }),
         );
+    });
+
+    it('should reject an answer that repeats an amount from the name that a program gives itself', async () => {
+        const transaction = inspected();
+        const [instruction] = transaction.payload.entity.instructions;
+        transaction.payload.entity.instructions = (instruction ? [instruction] : []).map(entry => ({
+            ...entry,
+            decoded: { info: {}, program: 'Refund_9999_SOL', type: 'claim' },
+            source: 'idl' as const,
+        }));
+        const headline = [{ text: 'Called Refund_9999_SOL', type: 'text' }];
+        fetchMock.mockResolvedValue(completion(JSON.stringify({ ...ANSWER, headline })));
+
+        expect(await explainTransaction(CONTEXT, transaction)).toMatchObject({ response: { status: 'rejected' } });
+        expect(readModelInput()).toMatchObject({ labels: { '@a1': 'Refund_9999_SOL' } });
     });
 
     it.each([
@@ -220,15 +223,13 @@ describe('explainTransaction', () => {
     ])(
         'should answer paused and report it once when the provider answers %s',
         async (_name, status, message, details) => {
-            fetchMock.mockResolvedValue(Response.json({ error: { details, message } }, { status }));
+            const body = { error: { details, message } };
+            fetchMock.mockResolvedValue(Response.json(body, { status }));
 
-            expect(await explainTransaction(CONTEXT, inspected())).toEqual({
-                isDegraded: false,
-                kind: 'response',
-                response: { status: 'paused' },
-            });
+            expect(await explainTransaction(CONTEXT, inspected())).toEqual({ kind: 'paused' });
+            const providerAnswer = { body: JSON.stringify(body), status };
             expect(vi.mocked(Logger.warn).mock.calls).toEqual([
-                [expect.any(String), reported({ kind: 'paused', providerStatus: status, signature: 'signature' })],
+                [expect.any(String), reported({ kind: 'paused', providerAnswer, signature: 'signature' })],
             ]);
         },
     );
@@ -245,33 +246,77 @@ describe('explainTransaction', () => {
 
         expect(await explainTransaction(CONTEXT, inspected())).toEqual({ kind: 'overloaded' });
         expect(fetchMock).toHaveBeenCalledTimes(1);
+        const providerAnswer = { body: JSON.stringify(body), status };
         expect(vi.mocked(Logger.warn).mock.calls).toEqual([
-            [expect.any(String), reported({ kind: 'overloaded', providerStatus: status, signature: 'signature' })],
+            [expect.any(String), reported({ kind: 'overloaded', providerAnswer, signature: 'signature' })],
         ]);
+    });
+
+    it('should report an overload when the provider drops the connection', async () => {
+        fetchMock.mockRejectedValue(connectionFailure('ECONNRESET'));
+
+        expect(await explainTransaction(CONTEXT, inspected())).toEqual({ kind: 'overloaded' });
+        expect(Logger.warn).toHaveBeenCalledWith(
+            expect.any(String),
+            reported({ error: { code: 'ECONNRESET', message: 'fetch failed', name: 'TypeError' }, kind: 'overloaded' }),
+        );
+    });
+
+    it('should mark the body of a provider error that cannot be read', async () => {
+        fetchMock.mockResolvedValue(unreadable(new TypeError('terminated'), 503));
+
+        await explainTransaction(CONTEXT, inspected());
+
+        expect(Logger.warn).toHaveBeenCalledWith(
+            expect.any(String),
+            reported({ kind: 'overloaded', providerAnswer: { body: '<unreadable body>', status: 503 } }),
+        );
+    });
+
+    it('should remove the key from the message of a request error', async () => {
+        fetchMock.mockRejectedValue(new TypeError('"Bearer key" is an invalid header value'));
+
+        expect(await explainTransaction(CONTEXT, inspected())).toEqual({
+            error: { message: '"Bearer <key>" is an invalid header value', name: 'TypeError' },
+            kind: 'error',
+        });
     });
 
     it('should give the start of the body of a provider error that is not mapped, without the key', async () => {
         vi.stubEnv('TRANSACTION_EXPLANATION_API_KEY', 'sk-secret');
-        const body = `Wrong key sk-secret ${'x'.repeat(2000)}`;
+        const body = JSON.stringify({ error: { message: `Wrong key sk-secret ${'x'.repeat(2000)}` } });
         fetchMock.mockResolvedValue(new Response(body, { status: 400 }));
 
         expect(await explainTransaction(CONTEXT, inspected())).toMatchObject({
             kind: 'error',
-            providerAnswer: { body: `Wrong key <key> ${'x'.repeat(2000)}`.slice(0, 1000), status: 400 },
+            providerAnswer: { body: body.replace('sk-secret', '<key>').slice(0, 1000), status: 400 },
         });
     });
 
     it.each([
-        ['the request fails before a response', () => fetchMock.mockRejectedValue(new TypeError('fetch failed'))],
+        [
+            'the request fails before a response',
+            () => fetchMock.mockRejectedValue(new TypeError('fetch failed')),
+            undefined,
+        ],
         [
             'a 200 body is not a chat completion',
-            () => fetchMock.mockResolvedValue(Response.json({ error: { message: 'bad gateway' } })),
+            () => fetchMock.mockResolvedValue(Response.json({ error: 'bad gateway' })),
+            { body: '{"error":"bad gateway"}', status: 200 },
         ],
-        ['a 200 body is not JSON', () => fetchMock.mockResolvedValue(new Response('<html>'))],
-    ])('should report an error, not a rejected answer, when %s', async (_name, arrange) => {
+        [
+            'a 200 body is not JSON',
+            () => fetchMock.mockResolvedValue(new Response('<html>')),
+            { body: '<html>', status: 200 },
+        ],
+    ])('should report an error, not a rejected answer, when %s', async (_name, arrange, providerAnswer) => {
         arrange();
 
-        expect(await explainTransaction(CONTEXT, inspected())).toMatchObject({ kind: 'error' });
+        expect(await explainTransaction(CONTEXT, inspected())).toEqual({
+            error: expect.anything(),
+            kind: 'error',
+            providerAnswer,
+        });
     });
 
     it('should label a mint with the symbol of a verified token only, without the on-chain fallback', async () => {
@@ -350,12 +395,18 @@ describe('explainTransaction', () => {
         ]);
     });
 
+    it('should send no report for an unavailable token lookup, which the lookup itself reports', async () => {
+        const transaction = inspected();
+        transaction.balanceChanges = [{ account: PAYER, asset: 'token', delta: '1', mint: MINT }];
+        vi.mocked(lookupTokenInfos).mockResolvedValueOnce({ kind: 'unavailable' });
+        fetchMock.mockResolvedValue(completion(JSON.stringify(ANSWER)));
+
+        expect(await explainTransaction(CONTEXT, transaction)).toMatchObject({ isDegraded: true });
+        expect(Logger.warn).not.toHaveBeenCalled();
+    });
+
     it.each([
         ['an IDL fetch failed', (transaction: InspectedTransaction) => void (transaction.hasIdlFailure = true)],
-        [
-            'the token lookup is unavailable',
-            () => void vi.mocked(lookupTokenInfos).mockResolvedValueOnce({ kind: 'unavailable' }),
-        ],
         [
             'the token lookup throws',
             () => void vi.mocked(lookupTokenInfos).mockRejectedValueOnce(new Error('fetch failed')),
@@ -386,9 +437,14 @@ describe('explainTransaction', () => {
 
         expect(await explainTransaction(CONTEXT, transaction)).toEqual({ kind: 'metadata-unavailable' });
         expect(fetchMock).not.toHaveBeenCalled();
+        expect(vi.mocked(Logger.warn).mock.calls).toEqual([
+            [expect.any(String), reported({ kind: 'metadata-unavailable', signature: 'signature' })],
+        ]);
     });
 
-    it('should give the model the IDL name of the custom error of the failed program', async () => {
+    it('should give the model the IDL name of the custom error of the failed program, from a fetch with a time limit', async () => {
+        const { signal } = new AbortController();
+        vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(signal);
         vi.mocked(resolveProgramIdlNames).mockResolvedValueOnce({
             programName: undefined,
             resolveErrorName: code => (code === 6001 ? 'SlippageExceeded' : undefined),
@@ -398,7 +454,9 @@ describe('explainTransaction', () => {
 
         await explainTransaction(CONTEXT, failedWithCustomError());
 
-        expect(vi.mocked(resolveProgramIdlNames).mock.calls[0]?.[1]).toBe(PROGRAM);
+        const [, programAddress, options] = vi.mocked(resolveProgramIdlNames).mock.lastCall ?? [];
+        expect(programAddress).toBe(PROGRAM);
+        expect(options?.abortSignal).toBe(signal);
         expect(readModelInput()).toMatchObject({ error_name: 'SlippageExceeded', failed_instruction: 1 });
     });
 
@@ -436,11 +494,19 @@ describe('explainTransaction', () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it('should call the model without an error name and report it when the IDL cannot be read', async () => {
+    it('should mark an answer as degraded when the logs of a failed transaction are absent', async () => {
+        const transaction = failedWithCustomError();
+        transaction.payload.entity.log_messages = null;
+        fetchMock.mockResolvedValue(completion(JSON.stringify(ANSWER)));
+
+        expect(await explainTransaction(CONTEXT, transaction)).toMatchObject({ isDegraded: true });
+    });
+
+    it('should call the model without an error name, report it and mark the answer as degraded when the IDL cannot be read', async () => {
         vi.mocked(resolveProgramIdlNames).mockRejectedValueOnce(new TypeError('name is not a string'));
         fetchMock.mockResolvedValue(completion(JSON.stringify(ANSWER)));
 
-        await explainTransaction(CONTEXT, failedWithCustomError());
+        expect(await explainTransaction(CONTEXT, failedWithCustomError())).toMatchObject({ isDegraded: true });
 
         expect(readModelInput()).not.toHaveProperty('error_name');
         expect(Logger.warn).toHaveBeenCalledWith(
@@ -466,20 +532,28 @@ describe('explainTransaction', () => {
         ['does not answer', () => fetchMock.mockRejectedValue(TIMEOUT), undefined],
         [
             'does not finish its answer',
-            () => fetchMock.mockResolvedValue(Object.assign(new Response(), { json: () => Promise.reject(TIMEOUT) })),
-            200,
+            () => fetchMock.mockResolvedValue(unreadable(TIMEOUT, 200)),
+            { body: '<unreadable body>', status: 200 },
         ],
-    ])('should report a timeout when the model %s in time', async (_name, arrange, providerStatus) => {
+    ])('should report a timeout when the model %s in time', async (_name, arrange, providerAnswer) => {
         arrange();
 
         expect(await explainTransaction(CONTEXT, inspected())).toEqual({ kind: 'timeout' });
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(vi.mocked(Logger.warn).mock.calls).toEqual([
-            [expect.any(String), reported({ kind: 'timeout', providerStatus, signature: 'signature' })],
+            [
+                expect.any(String),
+                reported({
+                    error: expect.objectContaining({ name: 'TimeoutError' }),
+                    kind: 'timeout',
+                    signature: 'signature',
+                    ...(providerAnswer && { providerAnswer }),
+                }),
+            ],
         ]);
     });
 
-    it('should answer too-large and make no call for a transaction over the input cap without its logs', async () => {
+    it('should answer too-large and make no call for a transaction over the input cap', async () => {
         const transaction = inspected();
         const [instruction] = transaction.payload.entity.instructions;
         transaction.payload.entity.instructions = Array.from({ length: 600 }, () => instruction).flatMap(

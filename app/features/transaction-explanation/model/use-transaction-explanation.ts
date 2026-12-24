@@ -5,8 +5,8 @@ import { useId, useState } from 'react';
 import { transactionExplanationAnalytics } from '@/app/shared/lib/analytics';
 
 import { type ExplanationResult, fetchExplanation } from '../api/fetch-explanation';
+import { EXPLANATION_CLUSTER } from '../config';
 import { getExplanationModel } from '../env';
-import { EXPLANATION_CLUSTER } from './explanation';
 
 type RequestState = { status: 'loading' } | ExplanationResult;
 

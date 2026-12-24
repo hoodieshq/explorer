@@ -9,9 +9,8 @@ import { type ServerCluster, serverClusterUrl } from '@utils/cluster';
 
 import { isRetryableError } from '@/app/shared/lib/errors';
 
+import { ERROR_NAME_TIMEOUT_MS } from '../config';
 import { reportFailure } from '../lib/report-failure';
-
-const ERROR_NAME_TIMEOUT_MS = 3000;
 
 type LookupContext = { cluster: ServerCluster; signature: string };
 
@@ -45,7 +44,7 @@ export async function lookupSymbols(
 export async function lookupErrorName(
     { cluster, signature }: LookupContext,
     { code, programAddress }: { code: number; programAddress: string },
-): Promise<{ kind: 'resolved'; name: string | undefined } | { kind: 'unavailable' }> {
+): Promise<{ kind: 'resolved'; name: string | undefined } | { kind: 'unreadable' } | { kind: 'unavailable' }> {
     const abortSignal = AbortSignal.timeout(ERROR_NAME_TIMEOUT_MS);
     let hasFetchFailed = false;
     let names: ProgramIdlNames | undefined;
@@ -67,7 +66,7 @@ export async function lookupErrorName(
             programAddress,
             signature,
         });
-        return isUnavailable ? { kind: 'unavailable' } : { kind: 'resolved', name: undefined };
+        return { kind: isUnavailable ? 'unavailable' : 'unreadable' };
     }
     return { kind: 'resolved', name: names?.resolveErrorName?.(code) };
 }

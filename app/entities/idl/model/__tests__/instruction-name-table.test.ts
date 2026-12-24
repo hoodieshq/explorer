@@ -133,6 +133,12 @@ describe('instruction-name-table', () => {
             expect(buildProgramName([unnamed, anchorIdl])).toBe('Voting');
         });
 
+        it('should pass over an IDL whose name is not a string', () => {
+            const malformed = { ...anchorIdl, metadata: { name: 5, spec: '0.1.0' } } as unknown as SupportedIdl;
+
+            expect(buildProgramName([malformed])).toBeUndefined();
+        });
+
         it('should return undefined when no IDL names the program', () => {
             const unnamed = { instructions: [], metadata: { spec: '0.1.0' } } as unknown as SupportedIdl;
             expect(buildProgramName([unnamed, undefined])).toBeUndefined();
@@ -164,6 +170,16 @@ describe('instruction-name-table', () => {
             const names = buildProgramIdlNames([codamaErrors, anchorErrors], VOTING_ADDRESS);
 
             expect(names?.resolveErrorName?.(6001)).toBe('InvalidTick');
+        });
+
+        it('should resolve an error name from a legacy IDL that converts', () => {
+            const [error] = ammV3Legacy.errors;
+
+            expect(
+                buildProgramIdlNames([ammV3Legacy as unknown as SupportedIdl], VOTING_ADDRESS)?.resolveErrorName?.(
+                    error?.code ?? -1,
+                ),
+            ).toBe(error?.name);
         });
 
         it('should give no error name for an error entry that has no name', () => {
