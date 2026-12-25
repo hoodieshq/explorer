@@ -34,6 +34,8 @@ Failed transaction: a failure line, in the error colour, sits between the headli
 ```
 
 - Each address renders through `InlineAddress` with `link` and `fetchTokenLabelInfo`, so program names, token labels, nicknames and copy behave as elsewhere on the page, and the address stays in the line of the sentence. In the failure line it renders through `FailedSentenceAddress`, which takes the colour of the sentence and has no nickname button.
+- Each amount is in curly quotes. The model writes the text before an amount, so without quotes `2x` before `5 SOL` reads as a part of the amount. A background behind the amount was rejected, because copied text loses it.
+- `InlineTokenAmount` marks an unverified token on the card and in the Outcome row. The creator of a token chooses its name, so the name can copy that of another token. A token that `useTokenInfo` does not return shows its address, so it needs no mark.
 - Each `#n` scrolls to its instruction card through the anchor that `InstructionCardFrame` already sets, by `getInstructionCardScrollAnchorId`.
 - The card has five states. Each failure the browser can see maps to one `reason`, and the same `reason` goes to GA4.
 
@@ -142,7 +144,7 @@ A compute unit count has no reference, so `parseExplanation` rejects an answer t
 
 - The server replaces every account address in the model input with `@a<index>`, the index into `Accounts`. The model input holds no account address.
 - The SOL change of the fee payer excludes the fee, as in the Outcome row, so the card and the row state one amount. The model input holds no fee.
-- The server marks each balance change, and each token amount that the inspector formats as a UI amount, with `@m<index>`, the index into `Amounts`. The inspector formats a UI amount only for a token-program instruction whose arguments hold both `amount` and `decimals`. Every other decoded amount stays in the model input as a raw integer, has no reference, and cannot appear on the card.
+- The server marks each balance change, each token amount that the inspector formats as a UI amount, and the SOL amount of each decoded System Program transfer, with `@m<index>`, the index into `Amounts`. The inspector formats a UI amount only for a token-program instruction whose arguments hold both `amount` and `decimals`. Every other decoded amount stays in the model input as a raw integer, has no reference, and cannot appear on the card.
 - An amount in the response has no scaled UI amount multiplier. The card applies the current multiplier of the mint when it renders the amount, with `toUiAmount`, as the Outcome row does. A multiplier applied on the server would stay in the cached answer after it changes. The Outcome row scales the two balances and not their difference, so the last digit can differ by one.
 - The model input has one label list: the explorer's program name on mainnet or the symbol of a verified token for each account that has one. A program that the explorer does not name on mainnet gets the name that its decoder or its on-chain IDL gives. Each label holds its source: the explorer, the token list, or the program. An author chooses the names of a program and of its errors, so those names have the source `program`. The model cannot read a name from an address it does not see.
 - An instruction that did not decode gets the names that `resolveNamesFromData` and `applyNameSources` of `@entities/transaction-data` give. They read the IDLs that the inspector already fetched, so naming makes no RPC request. Without a known instruction name, the model input holds only the program.
@@ -174,7 +176,7 @@ other         claude-haiku-5-5     https://api.anthropic.com/v1
 // The lists the server puts in the prompt, next to the inspector payload.
 type Accounts = string[]; // every account key of the transaction, lookup-table accounts included, then each other address that a decoded instruction, a balance change or the error holds
 type Amount = { asset: "sol"; amount: string } | { asset: "token"; amount: string; mint: string }; // a UI amount
-type Amounts = Amount[]; // each balance change, and each token amount the inspector formats as a UI amount
+type Amounts = Amount[]; // each balance change, each token amount the inspector formats as a UI amount, and each SOL transfer
 
 // The model returns an explanation of ModelSegment.
 type ModelSegment =
@@ -206,8 +208,8 @@ Native SOL is its own `asset`, because it has no mint. With the wrapped SOL mint
 - the output does not match the struct, or its `headline` holds only blank text
 - an `index` is outside its list
 - an `instructions` number is not an instruction of the transaction
-- a `text` segment contains a base58 run as long as an address, so the model cannot write an address as plain text
-- a `text` segment contains a reference, `@a<index>` or `@m<index>`, so the card cannot show a reference in place of its value
+- a `text` segment contains a base58 run as long as an address, so the model cannot write an address as plain text. A name from the label list with no valid address in it is exempt, because an error name can be as long
+- a `text` segment contains `@`, so the card cannot show a reference in place of its value, also a misspelled one
 - the text of a sentence holds a URL, a handle, or a domain that is not in the label list. `tldts` decides what is a domain, from the public suffix list and a short list of name service suffixes such as `sol`. "failed.It" with no space reads as a domain, so the prompt asks for the space. Between two adjacent `text` segments, `parseExplanation` adds the space when a capital follows a full stop.
 - the text of a sentence holds a character outside ASCII, a short list of punctuation, and the names in the label list, because such a character can look like an ASCII one
 - a digit, a sign, a separator, or `$` touches an amount, because a reader takes it for a part of the amount. An opening bracket is punctuation, so it can touch one.
@@ -252,7 +254,7 @@ no retry             the route makes one `fetch` call and never repeats it
 - A failure that needs an operator, such as a rejected key or an unset one, goes through `Logger.panic`. Any other failure is a warning that holds its `kind`. A rejected answer is a warning that holds its `rejectCase`.
 - A refused request sends no event: a `400`, a `401`, a `410`, and the `404` of a feature that is off.
 - `lookupTokenInfos` reports its own failed requests, without the signature, so the feature reports only a lookup that throws.
-- `toLoggedError` reduces an upstream error to its name, its message without hosts, and the first code along its `cause` chain. The `cause` of a transport error names the private RPC host, and the console prints the `cause`.
+- `toSafeError` reduces an upstream error to its name, its message without hosts, and the first code along its `cause` chain. The `cause` of a transport error names the private RPC host, and the console prints the `cause`.
 - A provider reports a spent limit in more than one form. The route reads status `402`, and the two forms that Anthropic documents at https://platform.claude.com/docs/en/api/rate-limits#spend-limits: a `400` whose message starts with a fixed text, and a `429` with the code `enforced_spend_limit_reached`.
 - Each provider failure is reported with the status and the first `MAX_ERROR_BODY_LENGTH` characters of the body when the provider answered, with the API key removed.
 - Only a failed RPC request has the kind `transaction-fetch`. Any other error of the inspector has the kind `transaction-read`, and its report also holds the call sites of the stack.
@@ -320,16 +322,17 @@ The list holds only the files that draw a boundary.
 packages/utils/src/token-balance-pairs.ts                       the pre and post balances of each token account; moved
                                                                 out of generateTokenBalanceRows, which now calls it;
                                                                 splitAmountsByOwner for an account that changes its owner
-packages/utils/src/logged-error.ts                              toLoggedError: an error without its cause, hosts and URLs
+packages/utils/src/safe-error.ts                              toSafeError: an error without its cause, hosts and URLs
 packages/entity-inspector/src/transactions/balance-changes.ts   SOL deltas, and token deltas of the @explorer/utils pairs
 packages/entity-inspector/src/index.ts                          exports createTransactionInspector(), whose reader returns
                                                                 the payload next to the balance changes and the IDL names;
                                                                 /mcp serializes payload only
 app/features/transaction-explanation/
-    config.ts                               EXPLANATION_CLUSTER and the limits that an operator can tune; no secret and no
-                                            server-only import, because the card imports it
+    config.ts                               EXPLANATION_CLUSTER, PROMPT_VERSION, the default model and API URL, and the
+                                            limits that an operator can tune; no secret and no server-only import, because
+                                            the card imports it
     env.ts                                  the only reader of the flag and the model id, for the browser and the route
-    model/explanation.ts                    PROMPT_VERSION, getExplanationVersion, Explanation,
+    model/explanation.ts                    getExplanationVersion, Explanation,
                                             Segment, ExplanationResponse, the structs of the response
     model/answer-contract.ts                the prompt, the struct of the model output and its limits; server-only
     model/parse-explanation.ts              parseExplanation; server-only

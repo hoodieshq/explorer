@@ -1,8 +1,15 @@
 import { gen } from '@__fixtures__/gen';
 import type { IdlNames, InspectedTransaction } from '@explorer/entity-inspector';
-import { getBase58Decoder } from '@solana/kit';
+import { AddressFromString } from '@explorer/parsers';
+import { address, getBase58Decoder, type ReadonlyUint8Array } from '@solana/kit';
 import { MEMO_PROGRAM_ADDRESS } from '@solana-program/memo';
 import { STAKE_PROGRAM_ADDRESS } from '@solana-program/stake';
+import {
+    getCreateAccountInstructionDataEncoder,
+    getTransferSolInstructionDataEncoder,
+    getTransferSolWithSeedInstructionDataEncoder,
+    SYSTEM_PROGRAM_ADDRESS,
+} from '@solana-program/system';
 import { TOKEN_PROGRAM_ADDRESS } from '@solana-program/token';
 import { Cluster } from '@utils/cluster';
 import { describe, expect, it } from 'vitest';
@@ -17,8 +24,6 @@ const DESTINATION = gen.address(3);
 const PROGRAM = gen.address(4);
 const MEMO_TEXT = 'claim at evil.example';
 
-// eslint-disable-next-line no-restricted-syntax -- an address is a base58 run of this length
-const ADDRESS_RUN = /[1-9A-HJ-NP-Za-km-z]{32,}/;
 const TOKEN_LABEL: Label = { source: 'explorer', text: 'Token Program' };
 const OPTIONS = {
     cluster: Cluster.Mainnet,
@@ -92,7 +97,7 @@ describe('buildModelInput', () => {
     it('should hold a reference in place of each address, and point each reference at its address', () => {
         const { context, input } = buildModelInput(inspected(), OPTIONS);
 
-        expect(input).not.toMatch(ADDRESS_RUN);
+        expect(findAddresses(input)).toEqual([]);
         expect(JSON.parse(input ?? '')).toMatchObject({
             amounts: ['@m0 = 0.000005', '@m1 = 270.363287', '@m2 = 270.363287'],
             balance_changes: [
@@ -197,11 +202,38 @@ describe('buildModelInput', () => {
 
         const { context, input } = buildModelInput(transaction, OPTIONS);
 
-        expect(input).not.toMatch(ADDRESS_RUN);
+        expect(findAddresses(input)).toEqual([]);
         expect(JSON.parse(input ?? '')).toMatchObject({
             instructions: [{ inner: [{ accounts: ['@a1', '@a2', '@a5', '@a0'], amount: '@m3', program: '@a3' }] }, {}],
         });
         expect(context.amounts[3]).toEqual({ amount: '1', asset: 'token', mint: MINT });
+    });
+
+    it.each([
+        ['a transfer', getTransferSolInstructionDataEncoder().encode({ amount: 1_500_000_000n })],
+        [
+            'a transfer with a seed',
+            getTransferSolWithSeedInstructionDataEncoder().encode({
+                amount: 1_500_000_000n,
+                fromOwner: address(PROGRAM),
+                fromSeed: 'seed',
+            }),
+        ],
+    ])('should reference the SOL amount of %s that failed', (_case, data) => {
+        const { context, input } = buildModelInput(failedSystemInstruction(data), OPTIONS);
+
+        expect(JSON.parse(input ?? '')).toMatchObject({ amounts: ['@m0 = 1.5'], instructions: [{ amount: '@m0' }] });
+        expect(context.amounts).toEqual([{ amount: '1.5', asset: 'sol' }]);
+    });
+
+    it('should reference no amount for the rent deposit of a new account', () => {
+        const data = getCreateAccountInstructionDataEncoder().encode({
+            lamports: 1_500_000_000n,
+            programAddress: address(PROGRAM),
+            space: 165n,
+        });
+
+        expect(buildModelInput(failedSystemInstruction(data), OPTIONS).context.amounts).toEqual([]);
     });
 
     it.each([
@@ -369,6 +401,15 @@ describe('findCustomError', () => {
     });
 });
 
+function findAddresses(input = ''): string[] {
+    const addresses: string[] = [];
+    JSON.parse(input, (_key, value: unknown) => {
+        if (AddressFromString.is(value)) addresses.push(value);
+        return value;
+    });
+    return addresses;
+}
+
 function labelByProgramName(_address: string, programName: string | undefined): Label | undefined {
     return programName === undefined ? undefined : { source: 'program', text: programName };
 }
@@ -385,6 +426,21 @@ function undecoded(programAddress: string, data: number[], idlNames?: IdlNames):
         },
     ];
     return { ...transaction, idlNames: new Map(idlNames && [[programAddress, idlNames]]) };
+}
+
+function failedSystemInstruction(data: ReadonlyUint8Array): InspectedTransaction {
+    const transaction = failed();
+    transaction.payload.entity.instructions = [
+        {
+            accounts: [PAYER, DESTINATION],
+            data: getBase58Decoder().decode(data),
+            decoded: { info: {}, type: 'System instruction' },
+            inner_instructions: [],
+            program_id: SYSTEM_PROGRAM_ADDRESS,
+            source: 'idl',
+        },
+    ];
+    return { ...transaction, balanceChanges: [] };
 }
 
 function failed(logMessages: string[] = []): InspectedTransaction {

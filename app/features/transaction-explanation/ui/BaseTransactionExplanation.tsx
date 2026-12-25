@@ -187,7 +187,9 @@ function Segments({ segments, isFailure = false }: { segments: Segment[]; isFail
             return <SentenceAddress key={index} pubkey={new PublicKey(segment.address)} link fetchTokenLabelInfo />;
         const { amount } = segment;
         return (
+            // The quotes show where the amount starts, so text of the model such as `1/` does not read as a part of it.
             <span key={index}>
+                “
                 {amount.asset === 'sol' ? (
                     <>
                         <span className="font-mono">{formatUiAmount(amount.amount)}</span> {SOL_SYMBOL}
@@ -195,6 +197,7 @@ function Segments({ segments, isFailure = false }: { segments: Segment[]; isFail
                 ) : (
                     <ExplanationTokenAmount amount={amount.amount} mint={amount.mint} isInFailure={isFailure} />
                 )}
+                ”
             </span>
         );
     });

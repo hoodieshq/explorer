@@ -23,6 +23,10 @@ vi.mock('@providers/accounts/tokens', async importOriginal => ({
     ...(await importOriginal<typeof import('@providers/accounts/tokens')>()),
     useScaledUiAmountMultiplier: vi.fn(),
 }));
+vi.mock('@entities/token-info', async importOriginal => ({
+    ...(await importOriginal<typeof import('@entities/token-info')>()),
+    useTokenInfo: () => ({ tokenInfo: undefined }),
+}));
 vi.mock('@providers/transactions', () => ({ useTransactionDetails: vi.fn(), useTransactionStatus: vi.fn() }));
 vi.mock('@components/common/Address', () => ({
     Address: ({ pubkey, fetchTokenLabelInfo }: { pubkey: PublicKey; fetchTokenLabelInfo?: boolean }) => (
@@ -197,7 +201,7 @@ describe('TransactionExplanation', () => {
         expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     });
 
-    it('should show the SOL unit after an amount of native SOL', async () => {
+    it('should show an amount of native SOL with its unit, in quotes', async () => {
         respondWith({
             explanation: {
                 failure: null,
@@ -215,7 +219,7 @@ describe('TransactionExplanation', () => {
 
         await userEvent.click(screen.getByRole('button', { name: 'Explain' }));
 
-        expect(await screen.findByText((_, element) => element?.textContent === '0.5 SOL')).toBeInTheDocument();
+        expect(await screen.findByText((_, element) => element?.textContent === '“0.5 SOL”')).toBeInTheDocument();
     });
 
     it.each([

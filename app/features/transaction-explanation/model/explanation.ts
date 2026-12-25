@@ -2,11 +2,7 @@ import { AddressFromString } from '@explorer/parsers';
 import { BigNumber } from 'bignumber.js';
 import { array, enums, type Infer, integer, literal, nullable, object, refine, string, union } from 'superstruct';
 
-/**
- * Changes with every edit of the prompt, the model input, the parse, or `ExplanationResponseStruct`. The CDN and the
- * browser keep an answer for a year, so an old body that fails a changed struct fails on every retry.
- */
-export const PROMPT_VERSION = '11';
+import { PROMPT_VERSION } from '../config';
 
 export function getExplanationVersion(model: string): string {
     return `${PROMPT_VERSION}-${model}`;
@@ -32,6 +28,7 @@ const SegmentStruct = union([
 ]);
 export type Segment = Infer<typeof SegmentStruct>;
 
+// `parseExplanation` limits the content before a body is cached, so this struct checks only what the card needs to render.
 const ExplanationStruct = object({
     failure: nullable(array(SegmentStruct)),
 
