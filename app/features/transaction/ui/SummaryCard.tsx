@@ -351,7 +351,7 @@ export function SummaryCard({ signature, autoRefresh }: SignatureProps & WithAut
                         <Button variant="outline" size="sm" asChild aria-label="Inspect">
                             <Link href={inspectPath}>
                                 <ZoomIn size={12} />
-                                <span className="d-none d-md-inline">Inspect</span>
+                                <span className="hidden md:inline">Inspect</span>
                             </Link>
                         </Button>
                         <RefreshButton
